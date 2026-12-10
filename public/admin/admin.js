@@ -1,7 +1,7 @@
 // Owners' panel. Every value is written with textContent / DOM APIs, never innerHTML.
 (function () {
   'use strict';
-  var FORM = null, QUESTIONS = [], ROWS = [], selected = null;
+  var FORM = null, QUESTIONS = [], ROWS = [], selected = null, STATUS_FILTER = '';
   var STATUS = { new: 'Novi', included: 'Uključen', excluded: 'Isključen' };
 
   function h(tag, attrs, children) {
@@ -71,7 +71,7 @@
 
   // ---- list + detail ("Odgovori")
   function matches(r) {
-    var g = document.getElementById('f-group').value, st = document.getElementById('f-status').value, q = document.getElementById('q').value.trim().toLowerCase();
+    var g = document.getElementById('f-group').value, st = STATUS_FILTER, q = document.getElementById('q').value.trim().toLowerCase();
     if (g && r.group_key !== g) return false;
     if (st && r.status !== st) return false;
     if (q) {
@@ -85,10 +85,18 @@
     var ul = document.getElementById('list'), dups = emailCounts();
     clear(ul);
     var shown = ROWS.filter(matches);
+    var c = { new: 0, included: 0, excluded: 0 };
+    ROWS.forEach(function (r) { c[r.status]++; });
+    document.getElementById('ov-total').textContent = String(ROWS.length);
+    document.getElementById('ov-new').textContent = String(c.new);
+    document.getElementById('ov-included').textContent = String(c.included);
+    document.getElementById('ov-excluded').textContent = String(c.excluded);
+    document.getElementById('ov-new-note').textContent = c.new ? 'za pregled' : 'sve pregledano';
+    var badge = document.getElementById('badge-new'); badge.textContent = String(c.new); badge.hidden = c.new === 0;
     document.getElementById('count').textContent = 'Prikazano ' + shown.length + ' od ' + ROWS.length + ' odgovora.';
     shown.forEach(function (r) {
-      var t = h('span', { className: 't' }, ['#' + r.id + ' · ' + (r.answers.emirat || '—'), h('span', { className: 'badge b-' + r.status, text: STATUS[r.status] })]);
-      if (dups[r.email] > 1) t.appendChild(h('span', { className: 'badge b-dup', text: 'isti email ×' + dups[r.email] }));
+      var t = h('span', { className: 't' }, ['#' + r.id + ' · ' + (r.answers.emirat || '—'), h('span', { className: 'status status-' + r.status, text: STATUS[r.status] })]);
+      if (dups[r.email] > 1) t.appendChild(h('span', { className: 'status status-dup', text: 'isti email ×' + dups[r.email] }));
       var b = h('button', { type: 'button', 'aria-current': r.id === selected ? 'true' : 'false', onclick: function () { selected = r.id; renderList(); renderDetail(r); } }, [
         t, h('span', { className: 's', text: fmt(r.created_at) }), h('span', { className: 's', text: r.email }),
       ]);
@@ -124,9 +132,9 @@
     });
 
     // Review: include in / exclude from the country's collective answer.
-    var note = h('input', { type: 'text', id: 'rv-note', maxlength: 2000, placeholder: 'Beleška (vidljiva samo administratorima)' });
+    var note = h('input', { type: 'text', className: 'input', id: 'rv-note', maxlength: 2000, placeholder: 'Beleška (vidljiva samo administratorima)' });
     note.value = r.admin_note || '';
-    var grp = h('input', { type: 'text', id: 'rv-group', maxlength: 80, 'aria-label': 'Država (grupa)' });
+    var grp = h('input', { type: 'text', className: 'input', id: 'rv-group', maxlength: 80, 'aria-label': 'Država (grupa)' });
     grp.value = r.group_key;
     function save(status) {
       api('/admin/api/responses/' + r.id + '/review', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: status, note: note.value, group: grp.value }) })
@@ -134,13 +142,13 @@
     }
     var rev = h('div', { className: 'review' }, [
       h('p', { className: 'muted', text: 'Status: ' + STATUS[r.status] + (r.reviewed_by ? ' · ' + r.reviewed_by + ', ' + fmt(r.reviewed_at) : '') }),
-      h('div', { className: 'row' }, [h('label', { 'for': 'rv-group', text: 'Država (grupa):' }), grp]),
+      h('div', { className: 'row', hidden: true }, [grp]),
       h('div', { className: 'row' }, [note]),
       h('div', { className: 'row' }, [
-        h('button', { type: 'button', className: 'small' + (r.status === 'included' ? ' on' : ''), text: 'Uključi u zajednički odgovor', onclick: function () { save('included'); } }),
-        h('button', { type: 'button', className: 'small' + (r.status === 'excluded' ? ' on' : ''), text: 'Isključi', onclick: function () { save('excluded'); } }),
-        h('button', { type: 'button', className: 'small' + (r.status === 'new' ? ' on' : ''), text: 'Vrati na „Novi”', onclick: function () { save('new'); } }),
-        h('button', { type: 'button', className: 'small danger', text: 'Obriši', onclick: function () {
+        h('button', { type: 'button', className: 'button button-small button-secondary' + (r.status === 'included' ? ' on' : ''), text: 'Uključi u zajednički odgovor', onclick: function () { save('included'); } }),
+        h('button', { type: 'button', className: 'button button-small button-secondary' + (r.status === 'excluded' ? ' on' : ''), text: 'Isključi', onclick: function () { save('excluded'); } }),
+        h('button', { type: 'button', className: 'button button-small button-secondary' + (r.status === 'new' ? ' on' : ''), text: 'Vrati na „Novi”', onclick: function () { save('new'); } }),
+        h('button', { type: 'button', className: 'button button-small button-danger-outline', text: 'Obriši', onclick: function () {
           if (!confirm('Trajno obrisati odgovor #' + r.id + '? Ovo se ne može poništiti.')) return;
           api('/admin/api/responses/' + r.id, { method: 'DELETE' }).then(function () { selected = null; renderEmptyDetail(); flash('Obrisano.'); return load(); }).catch(function (e) { flash(e.message); });
         } }),
@@ -149,7 +157,14 @@
     d.appendChild(rev);
   }
 
-  ['q', 'f-group', 'f-status'].forEach(function (id) { document.getElementById(id).addEventListener('input', renderList); });
+  ['q', 'f-group'].forEach(function (id) { document.getElementById(id).addEventListener('input', renderList); });
+  document.querySelectorAll('[data-status]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      STATUS_FILTER = b.getAttribute('data-status');
+      document.querySelectorAll('[data-status]').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+      renderList();
+    });
+  });
   document.getElementById('reload').addEventListener('click', load);
 
   function download(group) {
@@ -184,6 +199,14 @@
     });
   }
 
+  function bars(counts) {
+    var max = Math.max.apply(null, counts.map(function (c) { return c[1]; }).concat([1]));
+    return h('ul', { className: 'hbars-list' }, counts.map(function (c) {
+      var fill = h('span', { className: 'bar-fill' }); fill.style.width = Math.round(c[1] / max * 100) + '%';
+      return h('li', { className: 'hbar' }, [h('span', { className: 'bar-name', text: c[0] }), h('span', { className: 'bar-track' }, [fill]), h('span', { className: 'bar-value', text: String(c[1]) })]);
+    }));
+  }
+
   function renderCollective() {
     var box = document.getElementById('collective'), rows = collectiveRows(), g = document.getElementById('c-group').value;
     clear(box);
@@ -197,11 +220,7 @@
         if (!a.texts.length) { box.appendChild(h('p', { className: 'muted', text: 'bez odgovora' })); return; }
         box.appendChild(h('ol', { className: 'texts' }, a.texts.map(function (t) { return h('li', { text: t }); })));
       } else {
-        var max = Math.max.apply(null, a.counts.map(function (c) { return c[1]; }).concat([1]));
-        box.appendChild(h('div', { className: 'bars' }, a.counts.map(function (c) {
-          var fill = h('div', { className: 'bar-fill' }); fill.style.width = Math.round(c[1] / max * 100) + '%';
-          return h('div', { className: 'barrow' }, [h('span', { text: c[0] }), h('div', { className: 'bar-track' }, [fill]), h('strong', { text: String(c[1]) })]);
-        })));
+        box.appendChild(bars(a.counts));
       }
     });
   }
@@ -241,17 +260,13 @@
       tbody.appendChild(h('tr', null, [h('td', { text: x.g }), h('td', { text: String(x.n) }), h('td', { text: String(s.new) }), h('td', { text: String(s.included) }), h('td', { text: String(s.excluded) })]));
     });
     tbody.appendChild(h('tr', null, [h('th', { text: 'Ukupno' }), h('th', { text: String(ROWS.length) }), h('th', { text: String(tot.new) }), h('th', { text: String(tot.included) }), h('th', { text: String(tot.excluded) })]));
-    box.appendChild(h('h2', { text: 'Odgovori po državama' }));
-    box.appendChild(h('table', { className: 'tbl' }, [h('thead', null, [h('tr', null, ['Država', 'Ukupno', 'Novi', 'Uključeni', 'Isključeni'].map(function (t) { return h('th', { text: t }); }))]), tbody]));
-    box.appendChild(h('h2', { text: 'Svi odgovori (bez isključenih) – izbori' }));
+    box.appendChild(h('h2', { text: 'Odgovori po statusu' }));
+    box.appendChild(h('div', { className: 'table-wrap stats-table' }, [h('table', { className: 'data' }, [h('thead', null, [h('tr', null, ['Grupa', 'Ukupno', 'Novi', 'Uključeni', 'Isključeni'].map(function (t) { return h('th', { text: t }); }))]), tbody])]));
+    box.appendChild(h('h2', { text: 'Izbori (bez isključenih odgovora)' }));
     var all = aggregate(ROWS.filter(function (r) { return r.status !== 'excluded'; }));
     all.filter(function (a) { return a.q.type !== 'text' && a.q.type !== 'textarea'; }).forEach(function (a) {
       box.appendChild(h('h3', { text: a.q.label }));
-      var max = Math.max.apply(null, a.counts.map(function (c) { return c[1]; }).concat([1]));
-      box.appendChild(h('div', { className: 'bars' }, a.counts.map(function (c) {
-        var fill = h('div', { className: 'bar-fill' }); fill.style.width = Math.round(c[1] / max * 100) + '%';
-        return h('div', { className: 'barrow' }, [h('span', { text: c[0] }), h('div', { className: 'bar-track' }, [fill]), h('strong', { text: String(c[1]) })]);
-      })));
+      box.appendChild(bars(a.counts));
     });
     box.className = 'card coll';
   }

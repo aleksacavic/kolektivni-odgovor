@@ -16,6 +16,7 @@ export interface Question {
   id: string; // stable, [a-z0-9_]+
   type: QuestionType;
   label: string;
+  short?: string; // column header in the owners' panel table and in the statistics
   help?: string;
   required?: boolean;
   options?: string[]; // radio, checkbox, select
@@ -60,6 +61,7 @@ export const FORM: FormDefinition = {
       questions: [
         {
           id: 'email',
+          short: 'Email',
           type: 'email',
           label: 'Email',
           help: 'Služi samo da administratori prepoznaju dupli odgovor i da vas po potrebi kontaktiraju. Ne prosleđuje se dalje.',
@@ -67,6 +69,7 @@ export const FORM: FormDefinition = {
         },
         {
           id: 'emirat',
+          short: 'Emirat',
           type: 'radio',
           label: 'U kom emiratu živite?',
           required: true,
@@ -74,6 +77,7 @@ export const FORM: FormDefinition = {
         },
         {
           id: 'usaglasavanje',
+          short: 'Razgovor sa drugima',
           type: 'radio',
           label: 'Da li ste o ovim temama razgovarali i sa drugima iz naše zajednice u UAE? (opciono)',
           options: [
@@ -92,6 +96,7 @@ export const FORM: FormDefinition = {
       questions: [
         {
           id: 'oblasti',
+          short: 'Prioritetne oblasti',
           type: 'checkbox',
           label:
             'Na koje 3 oblasti nova Kancelarija za dijasporu treba prvo da se fokusira kada je reč o potrebama ljudi u UAE?',
@@ -111,6 +116,7 @@ export const FORM: FormDefinition = {
         },
         {
           id: 'problemi',
+          short: 'Problemi',
           type: 'textarea',
           label:
             'Koji su najveći specifični problemi ili izazovi sa kojima se vi i naši građani u UAE suočavate u odnosu sa institucijama u Srbiji?',
@@ -124,12 +130,14 @@ export const FORM: FormDefinition = {
       questions: [
         {
           id: 'predlozi',
+          short: 'Predlozi',
           type: 'textarea',
           label: 'Koje konkretne usluge, projekte ili inicijative predlažete da Kancelarija za dijasporu pokrene u narednih godinu dana?',
           required: true,
         },
         {
           id: 'kanali',
+          short: 'Kanal informisanja',
           type: 'radio',
           label: 'Koji kanali komunikacije najbolje funkcionišu za informisanje naše dijaspore u UAE?',
           required: true,
@@ -144,6 +152,7 @@ export const FORM: FormDefinition = {
         },
         {
           id: 'ukljucivanje',
+          short: 'Uključivanje',
           type: 'radio',
           label: 'Na koji način ste vi (i naša zajednica u UAE) spremni da se uključite u rad i projekte buduće Kancelarije?',
           required: true,
@@ -157,12 +166,14 @@ export const FORM: FormDefinition = {
         },
         {
           id: 'komentar',
+          short: 'Komentar',
           type: 'textarea',
           label: 'Imate li još neki komentar, kritiku, sugestiju ili dodatne napomene koje želite da podelite sa nama?',
           required: true,
         },
         {
           id: 'prilog',
+          short: 'Prilog (link)',
           type: 'text',
           label: 'Ukoliko želite da priložite izveštaj, ovde nalepite link do njega (opciono)',
           help: 'Na primer link ka Google Drive, Dropbox ili OneDrive fajlu kome se može pristupiti putem linka.',

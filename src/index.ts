@@ -6,6 +6,7 @@ import { handleAdminApi } from './admin.ts';
 import type { Env } from './env.ts';
 import { isClosed, publicForm } from './form.ts';
 import { json, text, withSecurityHeaders } from './http.ts';
+import { handleOverview } from './overview.ts';
 import { canonicalRedirect, headerKindFor, isAdminPath, PAGE_PATHS } from './paths.ts';
 import { serveStatic } from './static.ts';
 import { handleSubmit } from './submit.ts';
@@ -61,6 +62,14 @@ export default {
     if (path === '/api/form') {
       if (req.method !== 'GET') return json({ error: 'Metoda nije dozvoljena.' }, 405);
       return json({ form: publicForm(), closed: isClosed(new Date()) });
+    }
+    if (path === '/api/overview') {
+      try {
+        return await handleOverview(req, env);
+      } catch (e) {
+        console.error('overview: error', e instanceof Error ? e.name : 'unknown');
+        return json({ error: 'Trenutno nije dostupno.' }, 503);
+      }
     }
     if (path === '/api/submit') {
       try {

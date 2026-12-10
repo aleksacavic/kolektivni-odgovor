@@ -13,7 +13,8 @@
       sitekey: el.getAttribute('data-sitekey'),
       action: 'submit',
       language: 'sr',
-      theme: 'light',
+      theme: document.documentElement.getAttribute('data-theme') || 'auto',
+      size: 'flexible',
       callback: function () { setError('turnstileToken', ''); },
       'error-callback': function () { setError('turnstileToken', 'Sigurnosna provera nije mogla da se učita. Osvežite stranicu.'); },
     });
@@ -39,22 +40,24 @@
     el.hidden = !msg;
     var card = document.getElementById('q-' + id);
     if (card) card.classList.toggle('has-error', !!msg);
+    if (id === 'consent') document.getElementById('consent').setAttribute('aria-invalid', msg ? 'true' : 'false');
   }
 
   function renderQuestion(q) {
     var otherLabel = FORM.otherLabel;
     var labelId = 'label-' + q.id;
+    var choice = q.type === 'radio' || q.type === 'checkbox' || q.type === 'scale';
     var card = h('div', { className: 'question', id: 'q-' + q.id });
-    var title = h(q.type === 'radio' || q.type === 'checkbox' ? 'p' : 'label', { className: 'q-label', id: labelId, 'for': (q.type === 'radio' || q.type === 'checkbox') ? null : 'f-' + q.id }, [q.label]);
+    var title = h(choice ? 'p' : 'label', { className: 'q-label', id: labelId, 'for': choice ? null : 'f-' + q.id }, [q.label]);
     if (q.required) title.appendChild(h('span', { className: 'req', 'aria-hidden': 'true', text: ' *' }));
     card.appendChild(title);
     if (q.help) card.appendChild(h('p', { className: 'help', id: 'help-' + q.id, text: q.help }));
     var described = (q.help ? 'help-' + q.id + ' ' : '') + q.id + '-error';
 
     if (q.type === 'email' || q.type === 'text') {
-      card.appendChild(h('input', { id: 'f-' + q.id, name: q.id, type: q.type === 'email' ? 'email' : 'text', maxlength: q.maxLength || (q.type === 'email' ? 254 : 200), autocomplete: q.type === 'email' ? 'email' : (q.groupBy ? 'country-name' : 'off'), required: !!q.required, 'aria-describedby': described, placeholder: 'Vaš odgovor' }));
+      card.appendChild(h('input', { className: 'input', id: 'f-' + q.id, name: q.id, type: q.type === 'email' ? 'email' : 'text', inputmode: q.type === 'email' ? 'email' : null, maxlength: q.maxLength || (q.type === 'email' ? 254 : 200), autocomplete: q.type === 'email' ? 'email' : 'off', required: !!q.required, 'aria-describedby': described, placeholder: q.type === 'email' ? 'ime@primer.com' : 'Vaš odgovor' }));
     } else if (q.type === 'textarea') {
-      card.appendChild(h('textarea', { id: 'f-' + q.id, name: q.id, rows: 5, maxlength: q.maxLength || 4000, required: !!q.required, 'aria-describedby': described, placeholder: 'Vaš odgovor' }));
+      card.appendChild(h('textarea', { className: 'input textarea', id: 'f-' + q.id, name: q.id, rows: 5, maxlength: q.maxLength || 4000, required: !!q.required, 'aria-describedby': described, placeholder: 'Vaš odgovor' }));
     } else if (q.type === 'radio' || q.type === 'checkbox') {
       var group = h('div', { className: 'options', role: q.type === 'radio' ? 'radiogroup' : 'group', 'aria-labelledby': labelId, 'aria-describedby': described });
       var opts = (q.options || []).slice();
@@ -62,30 +65,29 @@
       opts.forEach(function (opt, i) {
         var id = 'f-' + q.id + '-' + i;
         var input = h('input', { type: q.type, id: id, name: q.id, value: opt });
-        var row = h('label', { className: 'check', 'for': id }, [input, h('span', { text: opt === otherLabel ? otherLabel + ':' : opt })]);
+        var row = h('div', { className: 'check' }, [input, h('label', { 'for': id, text: opt === otherLabel ? otherLabel + ':' : opt })]);
         group.appendChild(row);
         if (opt === otherLabel) {
-          var other = h('input', { type: 'text', id: 'f-' + q.id + '-other', className: 'other', maxlength: 200, 'aria-label': otherLabel + ' – upišite odgovor', placeholder: 'Upišite odgovor' });
-          other.addEventListener('input', function () { if (other.value.trim()) input.checked = true; limitChecks(q); });
+          var other = h('input', { type: 'text', id: 'f-' + q.id + '-other', className: 'input other', maxlength: 200, 'aria-label': otherLabel + ' – upišite odgovor', placeholder: 'Upišite odgovor' });
+          other.addEventListener('input', function () { if (other.value.trim() && !input.disabled) input.checked = true; limitChecks(q); });
           row.appendChild(other);
         }
         if (q.type === 'checkbox') input.addEventListener('change', function () { limitChecks(q); });
       });
       card.appendChild(group);
     } else if (q.type === 'select') {
-      var sel = h('select', { id: 'f-' + q.id, name: q.id, 'aria-describedby': described }, [h('option', { value: '', text: 'Izaberite…' })]);
+      var sel = h('select', { className: 'select', id: 'f-' + q.id, name: q.id, 'aria-describedby': described }, [h('option', { value: '', text: 'Izaberite…' })]);
       (q.options || []).forEach(function (o) { sel.appendChild(h('option', { value: o, text: o })); });
       if (q.allowOther) sel.appendChild(h('option', { value: otherLabel, text: otherLabel }));
       card.appendChild(sel);
-      if (q.allowOther) card.appendChild(h('input', { type: 'text', id: 'f-' + q.id + '-other', className: 'other', maxlength: 200, placeholder: 'Upišite odgovor' }));
+      if (q.allowOther) card.appendChild(h('input', { type: 'text', id: 'f-' + q.id + '-other', className: 'input other', maxlength: 200, placeholder: 'Upišite odgovor' }));
     } else if (q.type === 'scale') {
-      var scale = h('div', { className: 'scale', role: 'radiogroup', 'aria-labelledby': labelId });
-      if (q.minLabel) scale.appendChild(h('span', { className: 'scale-label', text: q.minLabel }));
+      var scale = h('div', { className: 'options', role: 'radiogroup', 'aria-labelledby': labelId });
       for (var n = q.min || 1; n <= (q.max || 5); n++) {
         var sid = 'f-' + q.id + '-' + n;
-        scale.appendChild(h('label', { className: 'scale-pt', 'for': sid }, [h('input', { type: 'radio', id: sid, name: q.id, value: String(n) }), h('span', { text: String(n) })]));
+        var lbl = String(n) + (n === (q.min || 1) && q.minLabel ? ' – ' + q.minLabel : '') + (n === (q.max || 5) && q.maxLabel ? ' – ' + q.maxLabel : '');
+        scale.appendChild(h('div', { className: 'check' }, [h('input', { type: 'radio', id: sid, name: q.id, value: String(n) }), h('label', { 'for': sid, text: lbl })]));
       }
-      if (q.maxLabel) scale.appendChild(h('span', { className: 'scale-label', text: q.maxLabel }));
       card.appendChild(scale);
     }
     card.appendChild(h('p', { className: 'error', id: q.id + '-error', hidden: true }));
@@ -104,7 +106,7 @@
   function render() {
     var root = document.getElementById('sections');
     FORM.sections.forEach(function (s) {
-      var sec = h('section', { className: 'card section' }, [h('h2', { text: s.title })]);
+      var sec = h('section', { className: 'card section-card' }, [h('h2', { text: s.title })]);
       if (s.description) sec.appendChild(h('p', { className: 'help', text: s.description }));
       s.questions.forEach(function (q) { sec.appendChild(renderQuestion(q)); });
       root.appendChild(sec);
