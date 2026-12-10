@@ -32,7 +32,7 @@
       <button type="button" class="main-tab" role="tab" data-tab="responses" aria-selected="true"><svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span class="tab-long">Odgovori</span><span class="tab-short">Odgovori</span> <span class="tab-badge" id="badge-new" hidden>0</span></button>
       <button type="button" class="main-tab" role="tab" data-tab="countries" aria-selected="false"><svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M2.5 19c.8-3 3-4.5 5.5-4.5s4.7 1.5 5.5 4.5M13 15c.9-.3 1.9-.5 3-.5 2.5 0 4.7 1.5 5.5 4.5"/></svg><span class="tab-long">Zajednički odgovor (UAE)</span><span class="tab-short">Zajednički</span></button>
       <button type="button" class="main-tab" role="tab" data-tab="stats" aria-selected="false"><svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg><span class="tab-long">Statistika</span><span class="tab-short">Statistika</span></button>
-      <button type="button" class="main-tab" role="tab" data-tab="ai" aria-selected="false"><svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8L12 3z"/><path d="M18.5 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8.8-2z"/></svg><span class="tab-long">AI predlog</span><span class="tab-short">AI predlog</span></button>
+      <button type="button" class="main-tab" role="tab" data-tab="ai" aria-selected="false"><svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8L12 3z"/><path d="M18.5 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8.8-2z"/></svg><span class="tab-long">Predlog odgovora</span><span class="tab-short">Predlog</span></button>
       <button type="button" class="main-tab" role="tab" data-tab="admins" aria-selected="false"><svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7.5 3v5.5c0 4.5-3.2 8-7.5 9.5-4.3-1.5-7.5-5-7.5-9.5V6L12 3z"/><path d="M9 12l2 2 4-4"/></svg><span class="tab-long">Administratori</span><span class="tab-short">Admini</span> <span class="tab-badge" id="badge-req" hidden>0</span></button>
     </div>
 
@@ -141,15 +141,20 @@
 
     <section data-panel="ai" hidden>
       <div class="admin-head">
-        <div><p class="label-role">Nacrt za zajednički odgovor</p><h1 class="title-lg">AI predlog</h1></div>
+        <div><p class="label-role">Nacrt za zajednički odgovor</p><h1 class="title-lg">Predlog odgovora</h1></div>
         <div class="admin-actions">
           <button type="button" class="button button-secondary button-small" id="ai-copy">Kopiraj sve predloge</button>
-          <button type="button" class="button button-small" id="ai-all">Predloži za sva pitanja</button>
+          <button type="button" class="button button-small" id="ai-all">AI predlog za sva tekstualna pitanja</button>
         </div>
+      </div>
+      <div class="notice notice-neutral kind-legend" role="note">
+        <p><span class="kind kind-stat">Statistika · bez AI</span> Pitanja sa ponuđenim odgovorima. Preporuka se računa samo iz brojeva, bez AI-ja i bez trošenja tokena: uz svaku su procenti i objašnjenje kako je odluka izvedena.</p>
+        <p><span class="kind kind-ai">Tekst · AI</span> Pitanja sa slobodnim tekstom. Njih AI sažima u predlog zajedničkog odgovora.</p>
+        <p><span class="kind kind-profile">Podaci o uzorku</span> Ko je odgovorio (emirat, način usaglašavanja): samo raspodela, bez odluke. <span class="kind kind-links">Linkovi · bez AI</span> Prilozi se ne šalju AI-ju.</p>
       </div>
       <div class="notice notice-warn" role="note">
         <p><strong>AI tokeni su ograničeni — koristite AI predlog štedljivo.</strong> Svi administratori zajedno imaju <strong id="ai-limit">–</strong> AI predloga dnevno; danas je iskorišćeno <strong id="ai-used">–</strong>. Sačuvani predlozi ostaju vidljivi bez novog pokretanja, pa „Ponovi” koristite samo kada su stigli novi odgovori ili niste zadovoljni predlogom.</p>
-        <p>AI predlog je samo nacrt: pre prosleđivanja ga pročitajte, proverite sa odgovorima i doradite. Email adrese se ne šalju AI-ju, a email adrese, telefoni i linkovi unutar odgovora se sakrivaju.</p>
+        <p>AI predlog je samo nacrt: pre prosleđivanja ga pročitajte, proverite sa odgovorima i doradite. AI-ju se šalju samo tekstualna pitanja; email adrese, telefoni i linkovi unutar odgovora se sakrivaju.</p>
       </div>
       <div class="toolbar ai-filters">
         <label class="small" for="ai-status">Koje odgovore uzeti u obzir</label>

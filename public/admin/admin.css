@@ -184,3 +184,24 @@ table.data td.num { font-variant-numeric: tabular-nums; }
 .ai-q { flex: 1 1 280px; margin: 0; font-weight: 600; line-height: 1.4; }
 .ai-actions { display: flex; gap: 8px; }
 .ai-output { white-space: pre-wrap; line-height: 1.55; margin: 12px 0 6px; }
+
+/* Predlog odgovora: which questions are counted (no AI) and which are summarised by AI */
+.kind { display: inline-block; padding: 2px 8px; margin-right: 6px; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 1.5; white-space: nowrap; vertical-align: 1px; }
+.kind-stat { background: var(--info-soft); color: var(--info); box-shadow: inset 0 0 0 1px var(--info); }
+.kind-ai { background: var(--warn-soft); color: var(--warn); box-shadow: inset 0 0 0 1px var(--warn); }
+.kind-profile, .kind-links { background: var(--surface-2); color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--line-2); }
+.kind-legend p { display: block; }
+.ai-card .kind { margin: 0 0 8px; }
+.rec { margin: 12px 0 8px; padding: 12px 14px; border-radius: 10px; background: var(--info-soft); }
+.rec-title { margin: 0 0 4px; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--info); }
+.rec-text { margin: 0; font-weight: 600; line-height: 1.45; white-space: pre-line; }
+.rec-profile { background: var(--surface-2); }
+.rec-profile .rec-title { color: var(--ink-2); }
+.rec-table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 13.5px; }
+.rec-table th, .rec-table td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.rec-table th.num, .rec-table td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rec-table tr.picked td { font-weight: 600; }
+.rec-table tr.picked td:first-child::before { content: "✓ "; color: var(--info); }
+.rec-table tr.other td { color: var(--ink-2); font-style: italic; }
+.rec-how { margin: 8px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.5; color: var(--ink-2); }
+.rec-how li { margin: 0 0 4px; }

@@ -443,10 +443,18 @@
   // ---- AI predlog: a proposed collective answer per question (Workers AI), with filters.
   // Proposals and running requests belong to one filter choice (status|emirat). A result that comes
   // back after the filters changed is never shown under the new choice.
-  var AI = { key: '', proposals: {}, busy: {}, seq: 0 };
+  var AI = { key: '', proposals: {}, stats: {}, total: 0, links: 0, busy: {}, seq: 0 };
+  // Mirrors questionKind in src/recommend.ts: choice questions are counted (no AI), open text goes to the AI.
+  var PROFILE_IDS = { emirat: true, usaglasavanje: true };
+  function questionKind(q) {
+    if (q.type === 'email') return null;
+    if (q.type === 'radio' || q.type === 'checkbox') return PROFILE_IDS[q.id] ? 'profile' : 'stat';
+    return q.type === 'textarea' ? 'ai' : 'links';
+  }
+  var KIND_LABEL = { stat: 'Statistika · bez AI', ai: 'Tekst · AI', profile: 'Podaci o uzorku · bez AI', links: 'Linkovi · bez AI' };
   function aiFilters() { return { status: document.getElementById('ai-status').value, emirat: document.getElementById('ai-emirat').value }; }
   function aiKey(f) { return f.status + '|' + f.emirat; }
-  function aiQuestions() { return QUESTIONS.filter(function (q) { return q.type !== 'email'; }); }
+  function aiQuestions() { return QUESTIONS.filter(function (q) { return questionKind(q) === 'ai'; }); }
   function aiCount() {
     var f = aiFilters();
     return ROWS.filter(function (r) {
@@ -467,11 +475,13 @@
   function loadAi() {
     fillAiEmirat();
     var f = aiFilters(), key = aiKey(f), seq = ++AI.seq;
-    if (AI.key !== key) { AI.key = key; AI.proposals = {}; renderAi(); }
+    if (AI.key !== key) { AI.key = key; AI.proposals = {}; AI.stats = {}; renderAi(); }
     document.getElementById('ai-count').textContent = 'U izboru: ' + aiCount() + ' odgovora.';
     return api('/admin/api/ai?status=' + encodeURIComponent(f.status) + '&emirat=' + encodeURIComponent(f.emirat)).then(function (d) {
       if (seq !== AI.seq || key !== AI.key) return; // a newer load or another filter choice won
       AI.proposals = {}; d.proposals.forEach(function (p) { AI.proposals[p.question_id] = p; });
+      AI.stats = {}; d.stats.forEach(function (r) { AI.stats[r.question_id] = r; });
+      AI.total = d.total; AI.links = d.links;
       setUsage(d); renderAi();
     }).catch(function (e) { flash(e.message); });
   }
@@ -485,35 +495,72 @@
       .catch(function (e) { flash(q.short + ': ' + e.message); throw e; })
       .then(function () { delete AI.busy[busyKey]; renderAi(); }, function (e) { delete AI.busy[busyKey]; renderAi(); throw e; });
   }
+  function pctText(p) { return Math.round(p) + '%'; }
+  function copyText(t, done) { navigator.clipboard.writeText(t).then(function () { flash(done); }, function () { flash('Kopiranje nije uspelo.'); }); }
+  // The text copied for a counted question: the recommendation, the numbers and how it was decided.
+  function statText(num, q, r) {
+    var out = [num + '. ' + q.label, r.summary];
+    r.options.forEach(function (o) { out.push('– ' + o.label + ': ' + o.count + ' (' + pctText(o.pct) + ')'); });
+    out.push('Kako je izvedeno: ' + r.explanation.join(' '));
+    return out.join('\n');
+  }
+  function statBlock(q, r) {
+    var picked = {}; r.picks.forEach(function (p) { picked[p] = true; });
+    var profile = r.kind === 'profile';
+    var table = h('table', { className: 'rec-table' }, [
+      h('thead', null, [h('tr', null, [h('th', { text: 'Odgovor' }), h('th', { className: 'num', text: 'Broj' }), h('th', { className: 'num', text: '% od ' + r.answered })])]),
+      h('tbody', null, r.options.slice().sort(function (a, b) { return (a.other ? 1 : 0) - (b.other ? 1 : 0) || b.count - a.count; }).map(function (o) {
+        return h('tr', { className: picked[o.label] ? 'picked' : (o.other ? 'other' : '') }, [h('td', { text: o.label }), h('td', { className: 'num', text: String(o.count) }), h('td', { className: 'num', text: pctText(o.pct) })]);
+      })),
+    ]);
+    return [
+      h('div', { className: 'rec' + (profile ? ' rec-profile' : '') }, [
+        h('p', { className: 'rec-title', text: profile ? 'Raspodela (bez odluke)' : 'Statistička preporuka' }),
+        h('p', { className: 'rec-text', text: r.summary }),
+      ]),
+      r.answered ? table : null,
+      h('details', { open: profile ? null : true }, [
+        h('summary', { className: 'small', text: 'Kako su izračunati procenti i odluka' }),
+        h('ul', { className: 'rec-how' }, r.explanation.map(function (e) { return h('li', { text: e }); })),
+      ]),
+    ];
+  }
   function renderAi() {
     var box = document.getElementById('ai-list'); clear(box);
-    aiQuestions().forEach(function (q, idx) {
-      var p = AI.proposals[q.id], busy = AI.busy[AI.key + '#' + q.id];
-      var card = h('article', { className: 'card ai-card' }, [
-        h('div', { className: 'ai-card-head' }, [
-          h('p', { className: 'ai-q', text: (idx + 1) + '. ' + q.label }),
-          h('div', { className: 'ai-actions' }, [
-            p ? h('button', { type: 'button', className: 'button button-small button-secondary', text: 'Kopiraj', onclick: function () {
-              navigator.clipboard.writeText(p.output).then(function () { flash('Predlog je kopiran.'); }, function () { flash('Kopiranje nije uspelo.'); });
-            } }) : null,
-            h('button', { type: 'button', className: 'button button-small' + (p ? ' button-secondary' : ''), disabled: busy ? true : null, text: busy ? 'AI radi…' : (p ? 'Ponovi' : 'Napravi predlog'), onclick: function () {
-              if (p && !confirm('Ponoviti AI predlog za ovo pitanje? Troši jedan od preostalih ' + AI.left + ' današnjih AI predloga.')) return;
-              runAi(q, aiFilters()).catch(function () {});
-            } }),
-          ]),
-        ]),
-        p ? h('p', { className: 'ai-output', text: p.output }) : h('p', { className: 'muted small', text: busy ? 'AI piše predlog…' : 'Još nema predloga za ovaj izbor odgovora.' }),
-        p ? h('p', { className: 'caption muted', text: 'Predlog od ' + fmt(p.at) + ' · ' + p.responses + ' odgovora · pokrenuo/la ' + p.actor }) : null,
-      ]);
-      box.appendChild(card);
+    QUESTIONS.forEach(function (q, idx) {
+      var kind = questionKind(q); if (!kind) return;
+      var num = idx + 1, body = [], actions = [];
+      if (kind === 'stat' || kind === 'profile') {
+        var r = AI.stats[q.id];
+        if (!r) body.push(h('p', { className: 'muted small', text: 'Računam…' }));
+        else {
+          body = statBlock(q, r);
+          if (kind === 'stat' && r.answered) actions.push(h('button', { type: 'button', className: 'button button-small button-secondary', text: 'Kopiraj', onclick: function () { copyText(statText(num, q, r), 'Preporuka je kopirana.'); } }));
+        }
+      } else if (kind === 'links') {
+        body.push(h('p', { className: 'small', text: AI.links + ' od ' + AI.total + ' odgovora u izboru ima priložen link. Linkovi se ne šalju AI-ju; otvorite ih u tabu Odgovori.' }));
+      } else {
+        var p = AI.proposals[q.id], busy = AI.busy[AI.key + '#' + q.id];
+        if (p) actions.push(h('button', { type: 'button', className: 'button button-small button-secondary', text: 'Kopiraj', onclick: function () { copyText(p.output, 'Predlog je kopiran.'); } }));
+        actions.push(h('button', { type: 'button', className: 'button button-small' + (p ? ' button-secondary' : ''), disabled: busy ? true : null, text: busy ? 'AI radi…' : (p ? 'Ponovi' : 'Napravi AI predlog'), onclick: function () {
+          if (p && !confirm('Ponoviti AI predlog za ovo pitanje? Troši jedan od preostalih ' + AI.left + ' današnjih AI predloga.')) return;
+          runAi(q, aiFilters()).catch(function () {});
+        } }));
+        body.push(p ? h('p', { className: 'ai-output', text: p.output }) : h('p', { className: 'muted small', text: busy ? 'AI piše predlog…' : 'Još nema AI predloga za ovaj izbor odgovora.' }));
+        if (p) body.push(h('p', { className: 'caption muted', text: 'AI predlog od ' + fmt(p.at) + ' · ' + p.responses + ' odgovora · pokrenuo/la ' + p.actor }));
+      }
+      box.appendChild(h('article', { className: 'card ai-card' }, [
+        h('span', { className: 'kind kind-' + kind, text: KIND_LABEL[kind] }),
+        h('div', { className: 'ai-card-head' }, [h('p', { className: 'ai-q', text: num + '. ' + q.label }), h('div', { className: 'ai-actions' }, actions)]),
+      ].concat(body)));
     });
   }
   ['ai-status', 'ai-emirat'].forEach(function (id) { document.getElementById(id).addEventListener('change', loadAi); });
   document.getElementById('ai-all').addEventListener('click', function () {
     var todo = aiQuestions().filter(function (q) { return !AI.proposals[q.id]; });
-    if (todo.length === 0) { flash('Sva pitanja već imaju predlog. Za novi predlog koristite „Ponovi” kod pitanja.'); return; }
+    if (todo.length === 0) { flash('Sva tekstualna pitanja već imaju AI predlog. Za novi koristite „Ponovi” kod pitanja.'); return; }
     if (todo.length > AI.left) { flash('Za ' + todo.length + ' pitanja treba ' + todo.length + ' AI predloga, a danas je preostalo ' + AI.left + '.'); return; }
-    if (!confirm('Napraviti predlog za ' + todo.length + ' pitanja bez predloga? To troši ' + todo.length + ' od preostalih ' + AI.left + ' današnjih AI predloga.')) return;
+    if (!confirm('Napraviti AI predlog za ' + todo.length + ' tekstualna pitanja bez predloga? To troši ' + todo.length + ' od preostalih ' + AI.left + ' današnjih AI predloga.')) return;
     var f = aiFilters(), key = aiKey(f);
     todo.reduce(function (chain, q) {
       return chain.then(function () { return AI.key === key ? runAi(q, f) : undefined; }); // stop if the filters changed
@@ -521,7 +568,11 @@
   });
   document.getElementById('ai-copy').addEventListener('click', function () {
     var out = [];
-    aiQuestions().forEach(function (q, i) { var p = AI.proposals[q.id]; if (p) out.push((i + 1) + '. ' + q.label + '\n' + p.output); });
+    QUESTIONS.forEach(function (q, i) {
+      var kind = questionKind(q), r = AI.stats[q.id], p = AI.proposals[q.id];
+      if (kind === 'stat' && r && r.answered) out.push(statText(i + 1, q, r));
+      else if (kind === 'ai' && p) out.push((i + 1) + '. ' + q.label + '\n' + p.output);
+    });
     if (!out.length) { flash('Još nema predloga za kopiranje.'); return; }
     navigator.clipboard.writeText(out.join('\n\n')).then(function () { flash('Svi predlozi su kopirani.'); }, function () { flash('Kopiranje nije uspelo.'); });
   });

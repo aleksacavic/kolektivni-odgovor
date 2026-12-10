@@ -64,7 +64,19 @@ keeps it true. Treat any regression as **P0/P1**, never as a nit.
 - Static files are embedded in the Worker (`scripts/build-assets.mjs`, `src/static.ts`). Do not add a Workers
   Static Assets layer. `preview_urls` stays `false`.
 
-### 2b. AI predlog (Workers AI)
+### 2b. Predlog odgovora: statistics for choice questions, Workers AI for text
+- The "Predlog odgovora" tab marks every question: `Statistika · bez AI` (radio/checkbox), `Tekst · AI` (textarea),
+  `Podaci o uzorku` (emirat, usaglasavanje: distribution only, no decision) and `Linkovi · bez AI` (prilog).
+- Choice questions never go to the AI. `recommend` in `src/recommend.ts` computes the recommendation from counts
+  and returns the numbers and the rule used: the base of every % is the people who answered the question.
+  - Single choice: more than 50% is an absolute majority. Otherwise a lead of at least `CLOSE_GAP_PP` points
+    (10) is a relative majority. Otherwise every option within 10 points of the first is named together.
+  - Checkbox: the top `maxChoices` by votes, with ties at the cut-off kept.
+  - "Drugo" is never picked, and fewer than `SMALL_SAMPLE` answers gives a warning.
+  - `GET /admin/api/ai` returns these as `stats`, computed on the server with the same filters (no answer
+    text, only counts).
+- Only `textarea` questions can be sent to the AI (`aiQuestions`); `POST /admin/api/ai/run` refuses any other
+  question.
 - `POST /admin/api/ai/run {question, status, emirat}` (admin and CSRF rules, JSON of at most 2 KB, exactly these
   keys) drafts a proposed collective answer for one question with the `AI` binding (model `AI_MODEL`).
   `GET /admin/api/ai?status=&emirat=` returns the saved drafts. The data never leaves Cloudflare.
