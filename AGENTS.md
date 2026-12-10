@@ -14,9 +14,9 @@ keeps it true. Treat any regression as **P0/P1**, never as a nit.
 
 ### 1. Personal data must not leak
 - The public pages (`/`, `/anketa`) and the public API (`/api/form`, `/api/overview`, `/api/submit`) must never
-  return, display or hint at stored answers. `/api/overview` returns only the total number of responses and the
-  fixed group-members count (`GROUP_MEMBERS`, 321). No answer content and no breakdown (owner decision
-  2026-12-10: "just show how many people populated").
+  return, display or hint at stored answers. `/api/overview` returns only the total number of responses. There is no fixed
+  group size: the survey is shared with a broader group (owner decision 2026-12-10). No answer content and no
+  breakdown (owner decision 2026-12-10: "just show how many people populated").
 - A valid submission always gets the same success answer.
 - Error responses must not echo submitted values, unexpected keys, stack traces or database errors.
 - Logs (`console.*`) must never contain emails, answers, IP addresses, tokens or request bodies. They may contain

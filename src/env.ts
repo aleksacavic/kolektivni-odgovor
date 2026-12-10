@@ -5,7 +5,6 @@ export interface Env {
   TURNSTILE_SITE_KEY: string;
   ACCESS_TEAM_DOMAIN: string; // https://<team>.cloudflareaccess.com
   ACCESS_AUD: string; // the Access application's AUD tag
-  GROUP_MEMBERS?: string; // how many members the group has ("Anketa ukratko": X of N)
   CANONICAL_HOST?: string; // the one public hostname; every other host redirects to it
   // Secrets (wrangler secret put): never committed.
   TURNSTILE_SECRET_KEY: string;

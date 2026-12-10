@@ -65,4 +65,4 @@ curl -X POST "https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/pages/p
   -F "_worker.js=@pages-front/_worker.js;filename=_worker.js;type=application/javascript+module"
 ```
 
-`GROUP_MEMBERS` u `wrangler.toml` (321) je broj članova grupe za „Anketa ukratko” na početnoj strani.
+Početna strana prikazuje samo koliko je ljudi do sada odgovorilo (bez fiksnog broja članova grupe).
