@@ -166,3 +166,21 @@ table.data td.num { font-variant-numeric: tabular-nums; }
   .admin-main { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 600px) { .admin-bar #me { display: none; } }
+
+/* Activity log: a collapsible section under "Admini", owner only */
+.audit-box { margin-top: 16px; }
+.audit-box > summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; }
+.audit-box > summary::-webkit-details-marker { display: none; }
+.audit-box > summary::after { content: ""; margin-left: auto; width: 10px; height: 10px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); transition: transform .15s; }
+.audit-box[open] > summary::after { transform: rotate(-135deg); }
+.audit-box > summary .title { margin: 0; }
+.audit-box > summary .private-dot { margin-left: 0; }
+.audit-box[open] > summary { margin-bottom: 12px; }
+
+/* AI predlog */
+.ai-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 16px; }
+.ai-card { margin: 0 0 12px; }
+.ai-card-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 12px; }
+.ai-q { flex: 1 1 280px; margin: 0; font-weight: 600; line-height: 1.4; }
+.ai-actions { display: flex; gap: 8px; }
+.ai-output { white-space: pre-wrap; line-height: 1.55; margin: 12px 0 6px; }

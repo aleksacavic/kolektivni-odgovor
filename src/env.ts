@@ -1,5 +1,8 @@
 export interface Env {
   DB: D1Database;
+  AI: Ai;
+  AI_MODEL?: string; // Workers AI model for "AI predlog"
+  AI_DAILY_LIMIT?: string; // AI runs per day (UTC), all admins together
   SUBMIT_LIMITER: RateLimit;
   // Plain configuration (wrangler.toml [vars]); nothing secret.
   TURNSTILE_SITE_KEY: string;

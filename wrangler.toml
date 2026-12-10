@@ -36,3 +36,10 @@ CANONICAL_HOST = "kolektivni-odgovor.pages.dev"
 ACCESS_TEAM_DOMAIN = "https://aleksacavic.cloudflareaccess.com"
 ACCESS_AUD = "f666eaa28d5e84b8d31b0afff756b3e670e5576e17ef8180b71149e1ee6345a5"
 TURNSTILE_SITE_KEY = "0x4AAAAAAGpOlRR9233QkYP0"
+# "AI predlog": the Workers AI model and how many AI runs all admins together may start per day (UTC).
+AI_MODEL = "@cf/openai/gpt-oss-120b"
+AI_DAILY_LIMIT = "40"
+
+# Workers AI: drafts a proposed collective answer per question in the owners' panel ("AI predlog").
+[ai]
+binding = "AI"

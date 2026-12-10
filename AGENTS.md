@@ -21,11 +21,10 @@ keeps it true. Treat any regression as **P0/P1**, never as a nit.
 - Error responses must not echo submitted values, unexpected keys, stack traces or database errors.
 - Logs (`console.*`) must never contain emails, answers, IP addresses, tokens or request bodies. They may contain
   only fixed reason codes and error *names*.
-- The activity log (`/admin/api/audit`): every admin sees the changes (`review`, `delete`, `admin`). Logins
-  and views of the answers (`view`), downloads (`export`) and each admin's last activity (`lastActivity` in
-  `GET /admin/api/admins`) reach only the addresses in the `AUDIT_VIEWERS` secret, filtered in SQL on the
-  server. Unset means nobody (owner request 2026-12-10). On the page those rows carry an orange dot, meaning
-  "Vidljivo samo vama" (visible to you only).
+- The activity log (`/admin/api/audit`, a collapsible section under "Admini") and each admin's last activity
+  (`lastActivity` in `GET /admin/api/admins`) reach only the addresses in the `AUDIT_VIEWERS` secret. Everyone
+  else gets 403, and unset means nobody (owner requests 2026-12-10). On the page they carry an orange dot,
+  meaning "Vidljivo samo vama" (visible to you only).
 - The audit log (`audit_log`) holds the admin's email, the action, the response id and a fixed detail. It never
   holds a respondent's email or answers. The one exception is an `admin` line, whose detail names the
   *administrator* added or removed (`dodat: …` / `uklonjen: …`).
@@ -64,6 +63,23 @@ keeps it true. Treat any regression as **P0/P1**, never as a nit.
   Encoded, doubled or dotted paths must stay refused.
 - Static files are embedded in the Worker (`scripts/build-assets.mjs`, `src/static.ts`). Do not add a Workers
   Static Assets layer. `preview_urls` stays `false`.
+
+### 2b. AI predlog (Workers AI)
+- `POST /admin/api/ai/run {question, status, emirat}` (admin and CSRF rules, JSON of at most 2 KB, exactly these
+  keys) drafts a proposed collective answer for one question with the `AI` binding (model `AI_MODEL`).
+  `GET /admin/api/ai?status=&emirat=` returns the saved drafts. The data never leaves Cloudflare.
+- Only stored answers are sent, chosen on the server by the filters: `status` is `included` or `included_new`
+  (excluded responses never count), and `emirat` is empty or one of the form's emirates.
+  - The email question is never sent.
+  - Emails, phone numbers (9 or more digits) and links inside answers are masked (`maskPersonal`).
+  - Input is capped (`MAX_INPUT_CHARS`).
+  - The system prompt says the answers are data, not instructions.
+- Output is written to the DOM with `textContent` only. Every run is stored in `ai_runs`, which is the record
+  (no audit line) and the saved draft.
+- AI tokens are limited (owner, 2026-12-10). Runs are capped per UTC day for all admins together
+  (`AI_DAILY_LIMIT`, 429 once spent). The page warns about the limit, shows today's usage, and asks for
+  confirmation before "Ponovi" (redo) and before drafting all questions.
+- The privacy notice on `/anketa` tells respondents about this use, with no email and personal details masked.
 
 ### 3. Injection and XSS
 - SQL: parameterised `prepare(...).bind(...)` only. Placeholders built from a fixed allow-list (as in `/stats`)

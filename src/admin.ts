@@ -3,6 +3,7 @@
 import type { Env } from './env.ts';
 import { allQuestions, COUNTRY, FORM } from './form.ts';
 import { canViewAudit, handleAdmins } from './admins.ts';
+import { handleAi } from './ai.ts';
 import { csvCell } from './csv.ts';
 import { isSameOrigin, json, readBodyLimited, securityHeaders } from './http.ts';
 
@@ -44,6 +45,10 @@ export async function handleAdminApi(req: Request, env: Env, actor: string, path
 
   if (path === '/admin/api/me' && req.method === 'GET') {
     return json({ email: actor, canViewAudit: canViewAudit(actor, env) }, 200, 'admin');
+  }
+
+  if (path === '/admin/api/ai' || path.startsWith('/admin/api/ai/')) {
+    return handleAi(req, env, actor, path);
   }
 
   if (path === '/admin/api/admins' || path.startsWith('/admin/api/admins/')) {
@@ -183,16 +188,11 @@ export async function handleAdminApi(req: Request, env: Env, actor: string, path
   }
 
   if (path === '/admin/api/audit' && req.method === 'GET') {
-    // Every administrator sees the changes (review, delete, admin); who looked at the answers when
-    // ('view', i.e. logins) and downloads ('export') only reach AUDIT_VIEWERS. Filtered here, in SQL.
-    const all = canViewAudit(actor, env);
-    const { results } = all
-      ? await env.DB.prepare(`SELECT id, at, actor, action, target_id, detail FROM audit_log ORDER BY id DESC LIMIT 300`).all()
-      : await env.DB.prepare(
-          `SELECT id, at, actor, action, target_id, detail FROM audit_log
-            WHERE action IN ('review', 'delete', 'admin') ORDER BY id DESC LIMIT 300`,
-        ).all();
-    return json({ entries: results, scope: all ? 'all' : 'changes' }, 200, 'admin');
+    // The whole activity log is for AUDIT_VIEWERS only (owner request 2026-12-10: it sits under
+    // "Admini" as a section only the owner sees). Everyone else gets 403; unset means nobody.
+    if (!canViewAudit(actor, env)) return json({ error: 'Zabranjeno.' }, 403, 'admin');
+    const { results } = await env.DB.prepare(`SELECT id, at, actor, action, target_id, detail FROM audit_log ORDER BY id DESC LIMIT 300`).all();
+    return json({ entries: results, scope: 'all' }, 200, 'admin');
   }
 
   return json({ error: 'Nije pronađeno.' }, 404, 'admin');

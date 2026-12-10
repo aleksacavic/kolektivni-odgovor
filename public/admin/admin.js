@@ -41,7 +41,7 @@
       var tab = t.getAttribute('data-tab');
       if (tab === 'countries') renderCollective();
       if (tab === 'stats') renderStats();
-      if (tab === 'audit') loadAudit();
+      if (tab === 'ai') loadAi();
       if (tab === 'admins') loadAdmins();
       if (window.matchMedia('(max-width: 720px)').matches) window.scrollTo(0, 0); // bottom bar: start each tab at the top
     });
@@ -367,9 +367,6 @@
   function privateDot() { return h('span', { className: 'private-dot', role: 'img', 'aria-label': 'Vidljivo samo vama', title: 'Vidljivo samo vama' }); }
   function loadAudit() {
     api('/admin/api/audit').then(function (d) {
-      var scope = document.getElementById('audit-scope'); clear(scope);
-      if (d.scope === 'all') scope.appendChild(h('span', null, [privateDot(), ' Redovi sa narandžastom tačkom (prijave i preuzimanja) vidljivi su samo vama.']));
-      else scope.textContent = 'Prikazane su izmene: pregled odgovora, brisanje i administratori.';
       var tb = document.querySelector('#audit tbody'); clear(tb);
       d.entries.forEach(function (e) {
         var when = h('td', null, [fmt(e.at), PRIVATE_KINDS[e.action] ? privateDot() : null]);
@@ -404,7 +401,12 @@
       ]));
     });
   }
+  // The activity log sits under "Admini" as a collapsible section, only for AUDIT_VIEWERS.
+  var auditBox = document.getElementById('audit-box');
+  auditBox.addEventListener('toggle', function () { if (auditBox.open) loadAudit(); });
   function loadAdmins() {
+    auditBox.hidden = !CAN_VIEW_AUDIT;
+    if (CAN_VIEW_AUDIT && auditBox.open) loadAudit();
     api('/admin/api/admins').then(function (d) {
       renderRequests(d.requests || []);
       var ul = document.getElementById('admin-list'); clear(ul);
@@ -436,6 +438,83 @@
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { flash('Unesite ispravnu email adresu.'); input.focus(); return; }
     api('/admin/api/admins', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: email }) })
       .then(function () { input.value = ''; flash('Dodat administrator: ' + email); loadAdmins(); }).catch(function (e) { flash(e.message); });
+  });
+
+  // ---- AI predlog: a proposed collective answer per question (Workers AI), with filters.
+  var AI = { proposals: {}, busy: {} };
+  function aiFilters() { return { status: document.getElementById('ai-status').value, emirat: document.getElementById('ai-emirat').value }; }
+  function aiQuestions() { return QUESTIONS.filter(function (q) { return q.type !== 'email'; }); }
+  function aiCount() {
+    var f = aiFilters();
+    return ROWS.filter(function (r) {
+      var okStatus = f.status === 'included' ? r.status === 'included' : (r.status === 'included' || r.status === 'new');
+      return okStatus && (!f.emirat || answerList(r.answers.emirat).indexOf(f.emirat) >= 0);
+    }).length;
+  }
+  function fillAiEmirat() {
+    var sel = document.getElementById('ai-emirat'); if (sel.options.length > 1) return;
+    var q = QUESTIONS.filter(function (x) { return x.id === 'emirat'; })[0];
+    ((q && q.options) || []).forEach(function (o) { sel.appendChild(h('option', { value: o, text: o })); });
+  }
+  function setUsage(d) {
+    document.getElementById('ai-limit').textContent = String(d.limit);
+    document.getElementById('ai-used').textContent = String(d.usedToday);
+    AI.left = Math.max(0, d.limit - d.usedToday);
+  }
+  function loadAi() {
+    fillAiEmirat();
+    var f = aiFilters();
+    document.getElementById('ai-count').textContent = 'U izboru: ' + aiCount() + ' odgovora.';
+    return api('/admin/api/ai?status=' + encodeURIComponent(f.status) + '&emirat=' + encodeURIComponent(f.emirat)).then(function (d) {
+      AI.proposals = {}; d.proposals.forEach(function (p) { AI.proposals[p.question_id] = p; });
+      setUsage(d); renderAi();
+    }).catch(function (e) { flash(e.message); });
+  }
+  function runAi(q) {
+    if (AI.busy[q.id]) return Promise.resolve();
+    AI.busy[q.id] = true; renderAi();
+    var f = aiFilters();
+    return api('/admin/api/ai/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: q.id, status: f.status, emirat: f.emirat }) })
+      .then(function (d) { AI.proposals[q.id] = d.proposal; setUsage(d); })
+      .catch(function (e) { flash(q.short + ': ' + e.message); throw e; })
+      .then(function () { AI.busy[q.id] = false; renderAi(); }, function (e) { AI.busy[q.id] = false; renderAi(); throw e; });
+  }
+  function renderAi() {
+    var box = document.getElementById('ai-list'); clear(box);
+    aiQuestions().forEach(function (q, idx) {
+      var p = AI.proposals[q.id], busy = AI.busy[q.id];
+      var card = h('article', { className: 'card ai-card' }, [
+        h('div', { className: 'ai-card-head' }, [
+          h('p', { className: 'ai-q', text: (idx + 1) + '. ' + q.label }),
+          h('div', { className: 'ai-actions' }, [
+            p ? h('button', { type: 'button', className: 'button button-small button-secondary', text: 'Kopiraj', onclick: function () {
+              navigator.clipboard.writeText(p.output).then(function () { flash('Predlog je kopiran.'); }, function () { flash('Kopiranje nije uspelo.'); });
+            } }) : null,
+            h('button', { type: 'button', className: 'button button-small' + (p ? ' button-secondary' : ''), disabled: busy ? true : null, text: busy ? 'AI radi…' : (p ? 'Ponovi' : 'Napravi predlog'), onclick: function () {
+              if (p && !confirm('Ponoviti AI predlog za ovo pitanje? Troši jedan od preostalih ' + AI.left + ' današnjih AI predloga.')) return;
+              runAi(q).catch(function () {});
+            } }),
+          ]),
+        ]),
+        p ? h('p', { className: 'ai-output', text: p.output }) : h('p', { className: 'muted small', text: busy ? 'AI piše predlog…' : 'Još nema predloga za ovaj izbor odgovora.' }),
+        p ? h('p', { className: 'caption muted', text: 'Predlog od ' + fmt(p.at) + ' · ' + p.responses + ' odgovora · pokrenuo/la ' + p.actor }) : null,
+      ]);
+      box.appendChild(card);
+    });
+  }
+  ['ai-status', 'ai-emirat'].forEach(function (id) { document.getElementById(id).addEventListener('change', loadAi); });
+  document.getElementById('ai-all').addEventListener('click', function () {
+    var todo = aiQuestions().filter(function (q) { return !AI.proposals[q.id]; });
+    if (todo.length === 0) { flash('Sva pitanja već imaju predlog. Za novi predlog koristite „Ponovi” kod pitanja.'); return; }
+    if (todo.length > AI.left) { flash('Za ' + todo.length + ' pitanja treba ' + todo.length + ' AI predloga, a danas je preostalo ' + AI.left + '.'); return; }
+    if (!confirm('Napraviti predlog za ' + todo.length + ' pitanja bez predloga? To troši ' + todo.length + ' od preostalih ' + AI.left + ' današnjih AI predloga.')) return;
+    todo.reduce(function (chain, q) { return chain.then(function () { return runAi(q); }); }, Promise.resolve()).catch(function () {});
+  });
+  document.getElementById('ai-copy').addEventListener('click', function () {
+    var out = [];
+    aiQuestions().forEach(function (q, i) { var p = AI.proposals[q.id]; if (p) out.push((i + 1) + '. ' + q.label + '\n' + p.output); });
+    if (!out.length) { flash('Još nema predloga za kopiranje.'); return; }
+    navigator.clipboard.writeText(out.join('\n\n')).then(function () { flash('Svi predlozi su kopirani.'); }, function () { flash('Kopiranje nije uspelo.'); });
   });
 
   // ---- start
