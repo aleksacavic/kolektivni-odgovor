@@ -249,8 +249,9 @@ export function validateSubmission(body: unknown, form: FormDefinition = FORM): 
   const o = other as Record<string, unknown>;
   const questions = allQuestions(form);
   const byId = new Map(questions.map((q) => [q.id, q]));
-  for (const k of Object.keys(a)) if (!ID_RE.test(k) || !byId.has(k)) return { ok: false, errors: { form: 'Neispravan zahtev.' } };
-  for (const k of Object.keys(o)) if (!ID_RE.test(k) || !byId.get(k)?.allowOther) return { ok: false, errors: { form: 'Neispravan zahtev.' } };
+  if (Object.keys(a).length > 100 || Object.keys(o).length > 100) return { ok: false, errors: { form: 'Neispravan zahtev.' } };
+  for (const k of Object.keys(a)) if (!ID_RE.test(k) || k.length > 60) return { ok: false, errors: { form: 'Neispravan zahtev.' } };
+  for (const k of Object.keys(o)) if (!ID_RE.test(k) || k.length > 60) return { ok: false, errors: { form: 'Neispravan zahtev.' } };
 
   const out: StoredAnswer[] = [];
   let email = '';
@@ -319,6 +320,23 @@ export function validateSubmission(body: unknown, form: FormDefinition = FORM): 
         break;
       }
     }
+  }
+
+  // Answers to questions that are no longer in the form (the page was opened before a change) are
+  // still registered, as plain text, so no answer is ever lost.
+  for (const [k, raw] of Object.entries(a)) {
+    if (byId.has(k)) continue;
+    const list = Array.isArray(raw) ? raw : [raw];
+    for (const x of list.slice(0, 20)) {
+      if (typeof x !== 'string' && typeof x !== 'number') continue;
+      const v = cleanText(String(x), true);
+      if (v) out.push({ questionId: k, value: [...v].slice(0, 4000).join(''), isOther: false });
+    }
+  }
+  for (const [k, raw] of Object.entries(o)) {
+    if (byId.get(k)?.allowOther || typeof raw !== 'string') continue;
+    const v = cleanText(raw, false);
+    if (v) out.push({ questionId: k, value: [...v].slice(0, 200).join(''), isOther: true });
   }
 
   if (b.consent !== true) errors.consent = 'Potrebna je vaša saglasnost sa obaveštenjem o privatnosti.';

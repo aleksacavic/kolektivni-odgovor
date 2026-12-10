@@ -65,11 +65,20 @@
         </div>
       </div>
       <p class="small muted" id="count"></p>
-      <div class="split">
-        <ul class="resp-list" id="list" aria-label="Odgovori"></ul>
-        <article class="detail card" id="detail"><p class="muted">Izaberite odgovor sa liste da vidite sve odgovore te osobe.</p></article>
+      <div class="table-wrap resp-wrap">
+        <table class="data resp-table" id="resp-table">
+          <thead></thead>
+          <tbody></tbody>
+        </table>
       </div>
+      <p class="caption muted table-hint">Svaki red je jedan pojedinačni odgovor. Kliknite red da vidite sve odgovore te osobe i da ga uključite u zajednički odgovor.</p>
     </section>
+
+    <div class="drawer-backdrop" id="drawer-backdrop" hidden></div>
+    <aside class="drawer" id="drawer" aria-label="Odgovor" hidden>
+      <button type="button" class="button button-secondary button-small drawer-close" id="drawer-close">Zatvori</button>
+      <article class="detail" id="detail"></article>
+    </aside>
 
     <section data-panel="countries" hidden>
       <div class="admin-head">
@@ -89,9 +98,19 @@
     </section>
 
     <section data-panel="stats" hidden>
-      <div class="admin-head"><div><p class="label-role">Pregled</p><h1 class="title-lg">Statistika</h1></div></div>
-      <p class="small muted">Zbirni pregled svih odgovora osim isključenih. Ovde će kasnije biti i analizator statistike.</p>
-      <article class="card" id="stats"></article>
+      <div class="admin-head">
+        <div><p class="label-role">Pregled</p><h1 class="title-lg">Statistika po pitanjima</h1></div>
+        <div class="admin-actions">
+          <select class="select slicer-select" id="s-emirat" aria-label="Emirat"><option value="">Svi emirati</option></select>
+          <select class="select slicer-select" id="s-status" aria-label="Status">
+            <option value="all">Svi odgovori</option>
+            <option value="notexcluded">Bez isključenih</option>
+            <option value="included">Samo uključeni</option>
+          </select>
+        </div>
+      </div>
+      <p class="small muted">Svako pitanje, svi registrovani odgovori. Procenti su od broja osoba u izboru. Ovde će kasnije biti i analizator statistike.</p>
+      <div id="stats"></div>
     </section>
 
     <section data-panel="audit" hidden>

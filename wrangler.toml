@@ -20,18 +20,21 @@ database_name = "kolektivni-odgovor"
 database_id = "49ebe878-9da9-4a8e-b432-c1c1a1e3ddd9"
 migrations_dir = "migrations"
 
-# Per-IP limit on submissions: 10 per 60 seconds.
+# Per-IP limit on submissions: 60 per 60 seconds. UAE mobile networks put many people behind one IP
+# (CGNAT), and every answer has to be registered, so the limit only stops floods.
 [[ratelimits]]
 name = "SUBMIT_LIMITER"
 namespace_id = "2001"
-simple = { limit = 10, period = 60 }
+simple = { limit = 60, period = 60 }
 
 # Invocation logs stay off: they would record request details (IP addresses) we do not need.
 [observability]
 enabled = false
 
 [vars]
-CANONICAL_HOST = "kolektivni-odgovor.aleksacavic.workers.dev"
+CANONICAL_HOST = "kolektivni-odgovor.pages.dev"
 ACCESS_TEAM_DOMAIN = "https://aleksacavic.cloudflareaccess.com"
 ACCESS_AUD = "f666eaa28d5e84b8d31b0afff756b3e670e5576e17ef8180b71149e1ee6345a5"
 TURNSTILE_SITE_KEY = "0x4AAAAAAGpOlRR9233QkYP0"
+# Group members count: "Anketa ukratko" on the public page shows responses against this number.
+GROUP_MEMBERS = "321"

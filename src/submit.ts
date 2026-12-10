@@ -38,11 +38,13 @@ export async function handleSubmit(req: Request, env: Env): Promise<Response> {
     return json({ error: UNREADABLE }, 400);
   }
 
-  // The person answers the questions their page showed. A page opened before the questions changed is
-  // refused, so no answer is stored under wording the person did not see.
-  if (typeof body === 'object' && body !== null && (body as Record<string, unknown>).formVersion !== FORM.version) {
-    return json({ error: 'Upitnik je izmenjen otkako ste otvorili stranicu. Osvežite stranicu i pošaljite ponovo.' }, 409);
-  }
+  // Every answer must be registered: a page opened before the questions changed is still accepted
+  // (validateSubmission keeps answers to questions that have since been removed), and the version
+  // the page showed is stored with the response.
+  const sentVersion =
+    typeof body === 'object' && body !== null && typeof (body as Record<string, unknown>).formVersion === 'string'
+      ? String((body as Record<string, unknown>).formVersion).slice(0, 40)
+      : 'unknown';
 
   const v = validateSubmission(body);
   if (!v.ok) return json({ errors: v.errors }, 400);
@@ -60,7 +62,7 @@ export async function handleSubmit(req: Request, env: Env): Promise<Response> {
       `INSERT INTO responses (created_at, form_version, email, group_key, answers_json, consent_at, status)
        VALUES (?1, ?2, ?3, ?4, ?5, ?1, 'new') RETURNING id`,
     )
-      .bind(now, FORM.version, v.email, v.group, answersJson)
+      .bind(now, sentVersion === FORM.version ? FORM.version : `${sentVersion}→${FORM.version}`, v.email, v.group, answersJson)
       .first<{ id: number }>();
     if (!first) throw new Error('no id');
     const stmts = v.answers.map((a) =>

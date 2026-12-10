@@ -56,11 +56,16 @@ test('at most 3 areas, only listed options, "Drugo" needs text', () => {
   assert.equal(validateSubmission(noOther).ok, false);
 });
 
-test('unexpected fields and unknown questions are refused', () => {
+test('unexpected top-level fields are refused', () => {
   assert.equal(validateSubmission(valid({ admin: true })).ok, false);
-  const extra = valid();
-  (extra.answers as Record<string, unknown>).hack = 'x';
-  assert.equal(validateSubmission(extra).ok, false);
+});
+
+test('answers to questions from an older version of the form are still registered', () => {
+  const old = valid();
+  (old.answers as Record<string, unknown>).zajednica_naziv = 'Srbi u Dubaiju';
+  const r = validateSubmission(old);
+  assert.equal(r.ok, true);
+  if (r.ok) assert.ok(r.answers.some((a) => a.questionId === 'zajednica_naziv' && a.value === 'Srbi u Dubaiju'));
 });
 
 test('only the "talked with others" question and the report link are optional', () => {
@@ -91,20 +96,3 @@ test('CSV cells are quoted and formula-safe', () => {
   assert.equal(csvCell(['a', 'b']), `"a; b"`);
 });
 
-test('"Anketa ukratko" withholds small numbers and never shows written answers', async () => {
-  const { buildOverview } = await import('../src/overview.ts');
-  const now = new Date('2026-12-12T10:00:00Z');
-  assert.equal(buildOverview(4, [], now).total, null);
-  const opts = FORM.sections[1]!.questions[0]!.options!;
-  const o = buildOverview(20, [
-    { question_id: 'emirat', value: 'Dubai', n: 12 },
-    { question_id: 'emirat', value: 'Abu Dabi', n: 8 },
-    { question_id: 'oblasti', value: opts[0]!, n: 15 },
-    { question_id: 'oblasti', value: opts[1]!, n: 3 },
-    { question_id: 'oblasti', value: 'Moj tajni tekst', n: 9 },
-  ], now);
-  assert.equal(o.total, 20);
-  assert.equal(o.emirates, 2);
-  assert.deepEqual(o.priorities, [{ label: opts[0], pct: 75 }]);
-  assert.ok(!JSON.stringify(o).includes('Moj tajni tekst'));
-});

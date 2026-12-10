@@ -371,3 +371,28 @@ footer.site-footer a { color: var(--ink-2); }
 .check input.other:focus { padding: 9px 13px; }
 .check input.other::after { content: none; }
 @media (max-width: 480px) { .brand-rest { display: none; } }
+.glance-mini { border: 1px solid var(--line); border-radius: var(--radius-control); padding: var(--space-3) var(--space-4); }
+
+/* "Anketa ukratko": responses against the group members count (the Ansam "at a glance" ring). */
+.glance-card { margin: 0 0 var(--group-gap); }
+.glance-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); margin-bottom: var(--space-3); }
+.glance-head .title { margin: 0; }
+.donut-wrap { display: flex; align-items: center; gap: var(--space-4); }
+.donut { width: 124px; height: 124px; flex: none; }
+.donut-track { fill: none; stroke: var(--surface-2); stroke-width: 14; }
+.donut-val { fill: none; stroke: var(--success); stroke-width: 14; stroke-linecap: round; transform: rotate(-90deg); transform-origin: 64px 64px; transition: stroke-dasharray 900ms cubic-bezier(.2, .7, .2, 1); }
+.donut-pct { font-family: var(--font-display); font-weight: 700; font-size: 26px; fill: var(--ink); }
+.donut-sub { font-family: var(--font-text); font-weight: 600; font-size: 11px; fill: var(--muted); }
+.glance-big { font-family: var(--font-display); font-weight: 700; font-size: 34px; line-height: 1; letter-spacing: -0.02em; margin: 0; font-variant-numeric: tabular-nums; }
+.glance-of { font-size: 20px; color: var(--muted); letter-spacing: 0; }
+.glance-lbl { font-size: 14.5px; color: var(--ink-2); margin: 6px 0 0; line-height: 1.35; }
+.glance-members { margin: var(--space-2) 0 0; }
+
+/* Landing page */
+.letter p { color: var(--ink-2); }
+.letter p:first-child { color: var(--ink); font-weight: 600; }
+.letter strong { color: var(--ink); }
+.cta { margin-top: var(--space-4); font-size: 17px; min-height: 56px; text-decoration: none; }
+a.button.cta, a.button.cta:hover { color: var(--on-accent); }
+.cta-note { text-align: center; margin: var(--space-2) 0 0; }
+.landing-glance { margin-top: var(--space-4); }

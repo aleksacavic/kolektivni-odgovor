@@ -20,4 +20,4 @@ export function headerKindFor(path: string): 'admin' | 'api' | 'public' {
 }
 
 // The public pages rewritten per request (the Turnstile site key is filled in).
-export const PAGE_PATHS: ReadonlySet<string> = new Set(['/']);
+export const PAGE_PATHS: ReadonlySet<string> = new Set(['/', '/anketa']);

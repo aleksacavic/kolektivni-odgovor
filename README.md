@@ -4,8 +4,8 @@ Javni upitnik **„Vaš glas iz dijaspore: Kako treba da izgleda nova Kancelarij
 **individualni** odgovori (svako za sebe), sa malim panelom za vlasnike u kome administratori pojedinačne
 odgovore spajaju u **zajednički odgovor po državi** i prosleđuju ga dalje.
 
-- Javni link: https://kolektivni-odgovor.aleksacavic.workers.dev
-- Panel vlasnika: https://kolektivni-odgovor.aleksacavic.workers.dev/admin/ (Cloudflare Access, email one-time PIN)
+- Javni link: https://kolektivni-odgovor.pages.dev (početna strana), upitnik: https://kolektivni-odgovor.pages.dev/anketa
+- Panel vlasnika: https://kolektivni-odgovor.pages.dev/admin/ (Cloudflare Access, email one-time PIN)
 
 Arhitektura je preuzeta iz Ansam projekta: Cloudflare Worker (`src/`), statičke stranice ugrađene u Worker
 (`public/`, `scripts/build-assets.mjs`), D1 baza (`migrations/`), Turnstile na javnoj formi, Cloudflare Access +
@@ -50,3 +50,17 @@ Cloudflare Access aplikacija „kolektivni-odgovor” štiti samo `/admin` i `/a
 (one-time PIN). Novog administratora dodajte i u Access politiku i u `ADMIN_EMAILS`.
 
 Lokalno: kopirajte `.dev.vars.example` u `.dev.vars`, `npm run db:migrate:local`, `npm run dev`. Testovi: `npm test`.
+
+## Javna adresa (pages.dev)
+
+`kolektivni-odgovor.pages.dev` je Cloudflare Pages projekat (`pages-front/_worker.js`) koji svaki zahtev
+prosleđuje Workeru preko service bindinga `APP`. Worker ima `CANONICAL_HOST = "kolektivni-odgovor.pages.dev"`,
+pa stara workers.dev adresa samo preusmerava na novu. Ponovno postavljanje fronta (samo ako se `_worker.js` menja):
+
+```bash
+curl -X POST "https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/pages/projects/kolektivni-odgovor/deployments" \
+  -H "Authorization: Bearer <TOKEN>" -F "manifest={}" -F "branch=main" \
+  -F "_worker.js=@pages-front/_worker.js;filename=_worker.js;type=application/javascript+module"
+```
+
+`GROUP_MEMBERS` u `wrangler.toml` (321) je broj članova grupe za „Anketa ukratko” na početnoj strani.

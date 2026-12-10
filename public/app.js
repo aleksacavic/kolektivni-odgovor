@@ -103,6 +103,38 @@
     boxes.forEach(function (b) { b.disabled = !b.checked && n >= q.maxChoices; });
   }
 
+  // Draft: what the person has typed is kept in this browser until the answer is sent, so a reload,
+  // a lost connection or a failed send never loses it. Removed as soon as the answer is registered.
+  var DRAFT_KEY = 'kolektivni-odgovor-draft';
+  function saveDraft() {
+    try {
+      var c = collect();
+      localStorage.setItem(DRAFT_KEY, JSON.stringify({ answers: c.answers, other: c.other }));
+    } catch (e) { /* storage blocked: nothing to do */ }
+  }
+  function restoreDraft() {
+    var d;
+    try { d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); } catch (e) { d = null; }
+    if (!d || typeof d !== 'object') return;
+    FORM.sections.forEach(function (s) { s.questions.forEach(function (q) {
+      var v = d.answers && d.answers[q.id];
+      if (v !== undefined) {
+        if (q.type === 'radio' || q.type === 'checkbox' || q.type === 'scale') {
+          var list = Array.isArray(v) ? v : [v];
+          document.querySelectorAll('input[name="' + q.id + '"]').forEach(function (b) { b.checked = list.indexOf(b.value) >= 0; });
+          limitChecks(q);
+        } else {
+          var el = document.getElementById('f-' + q.id);
+          if (el && typeof v === 'string') el.value = v;
+        }
+      }
+      var o = d.other && d.other[q.id];
+      var oe = document.getElementById('f-' + q.id + '-other');
+      if (oe && typeof o === 'string') oe.value = o;
+    }); });
+  }
+  function clearDraft() { try { localStorage.removeItem(DRAFT_KEY); } catch (e) { /* ignore */ } }
+
   function render() {
     var root = document.getElementById('sections');
     FORM.sections.forEach(function (s) {
@@ -178,7 +210,8 @@
       return res.json().catch(function () { return {}; }).then(function (body) { return { status: res.status, body: body }; });
     }).then(function (r) {
       if (r.status === 201) {
-        document.getElementById('survey').hidden = true;
+        clearDraft();
+            document.getElementById('survey').hidden = true;
         var done = document.getElementById('done');
         done.hidden = false;
         done.focus();
@@ -203,8 +236,11 @@
       FORM = d.form;
       if (d.closed) { document.getElementById('closed').hidden = false; return; }
       render();
+      restoreDraft();
       var form = document.getElementById('survey');
       form.hidden = false;
+      form.addEventListener('input', saveDraft);
+      form.addEventListener('change', saveDraft);
       form.addEventListener('submit', onSubmit);
     }).catch(function () { document.getElementById('load-error').hidden = false; });
   });
