@@ -2,7 +2,7 @@
 // allow-list before any of this runs; `actor` is the verified email.
 import type { Env } from './env.ts';
 import { allQuestions, COUNTRY, FORM } from './form.ts';
-import { handleAdmins } from './admins.ts';
+import { canViewAudit, handleAdmins } from './admins.ts';
 import { csvCell } from './csv.ts';
 import { isSameOrigin, json, readBodyLimited, securityHeaders } from './http.ts';
 
@@ -43,7 +43,7 @@ export async function handleAdminApi(req: Request, env: Env, actor: string, path
   const url = new URL(req.url);
 
   if (path === '/admin/api/me' && req.method === 'GET') {
-    return json({ email: actor }, 200, 'admin');
+    return json({ email: actor, canViewAudit: canViewAudit(actor, env) }, 200, 'admin');
   }
 
   if (path === '/admin/api/admins' || path.startsWith('/admin/api/admins/')) {
@@ -183,10 +183,16 @@ export async function handleAdminApi(req: Request, env: Env, actor: string, path
   }
 
   if (path === '/admin/api/audit' && req.method === 'GET') {
-    const { results } = await env.DB.prepare(
-      `SELECT id, at, actor, action, target_id, detail FROM audit_log ORDER BY id DESC LIMIT 300`,
-    ).all();
-    return json({ entries: results }, 200, 'admin');
+    // Every administrator sees the changes (review, delete, admin); who looked at the answers when
+    // ('view', i.e. logins) and downloads ('export') only reach AUDIT_VIEWERS. Filtered here, in SQL.
+    const all = canViewAudit(actor, env);
+    const { results } = all
+      ? await env.DB.prepare(`SELECT id, at, actor, action, target_id, detail FROM audit_log ORDER BY id DESC LIMIT 300`).all()
+      : await env.DB.prepare(
+          `SELECT id, at, actor, action, target_id, detail FROM audit_log
+            WHERE action IN ('review', 'delete', 'admin') ORDER BY id DESC LIMIT 300`,
+        ).all();
+    return json({ entries: results, scope: all ? 'all' : 'changes' }, 200, 'admin');
   }
 
   return json({ error: 'Nije pronađeno.' }, 404, 'admin');

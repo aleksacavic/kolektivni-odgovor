@@ -137,3 +137,7 @@ table.data td.num { font-variant-numeric: tabular-nums; }
 .admin-list .request-note { flex-basis: 100%; font-style: italic; color: var(--muted); }
 .admin-list .request-actions { margin-left: auto; display: flex; gap: 8px; }
 .admin-list .request-actions .button { margin-left: 0; }
+/* Orange dot: visible to you only (AUDIT_VIEWERS), as on the Ansam Committee page */
+.private-dot { display: inline-block; width: 7px; height: 7px; margin-left: 7px; border-radius: 50%; background: #F5A524; vertical-align: 1px; }
+#audit-scope .private-dot { margin: 0 4px 0 0; }
+.admin-list .last-activity { flex-basis: 100%; }

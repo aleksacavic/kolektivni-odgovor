@@ -358,10 +358,22 @@
   document.getElementById('s-status').addEventListener('change', renderStats);
 
   // ---- audit
+  // Every admin sees the changes; logins/views and downloads reach only AUDIT_VIEWERS (the server
+  // decides). On those rows an orange dot follows the time: "visible to you only".
+  var CAN_VIEW_AUDIT = false;
+  var ACTION_LABEL = { view: 'Prijava / pregled odgovora', export: 'Preuzimanje (CSV)', review: 'Pregled odgovora', delete: 'Brisanje', admin: 'Administratori' };
+  var PRIVATE_KINDS = { view: true, export: true };
+  function privateDot() { return h('span', { className: 'private-dot', role: 'img', 'aria-label': 'Vidljivo samo vama', title: 'Vidljivo samo vama' }); }
   function loadAudit() {
     api('/admin/api/audit').then(function (d) {
+      var scope = document.getElementById('audit-scope'); clear(scope);
+      if (d.scope === 'all') scope.appendChild(h('span', null, [privateDot(), ' Redovi sa narandžastom tačkom (prijave i preuzimanja) vidljivi su samo vama.']));
+      else scope.textContent = 'Prikazane su izmene: pregled odgovora, brisanje i administratori.';
       var tb = document.querySelector('#audit tbody'); clear(tb);
-      d.entries.forEach(function (e) { tb.appendChild(h('tr', null, [h('td', { text: fmt(e.at) }), h('td', { text: e.actor }), h('td', { text: e.action }), h('td', { text: e.target_id === null ? '' : String(e.target_id) }), h('td', { text: e.detail || '' })])); });
+      d.entries.forEach(function (e) {
+        var when = h('td', null, [fmt(e.at), PRIVATE_KINDS[e.action] ? privateDot() : null]);
+        tb.appendChild(h('tr', null, [when, h('td', { text: e.actor }), h('td', { text: ACTION_LABEL[e.action] || e.action }), h('td', { text: e.target_id === null ? '' : String(e.target_id) }), h('td', { text: e.detail || '' })]));
+      });
     }).catch(function (e) { flash(e.message); });
   }
 
@@ -395,13 +407,19 @@
     api('/admin/api/admins').then(function (d) {
       renderRequests(d.requests || []);
       var ul = document.getElementById('admin-list'); clear(ul);
+      var last = d.lastActivity || null; // only for AUDIT_VIEWERS
+      function lastNode(email) {
+        if (!last) return null;
+        return h('span', { className: 'small muted last-activity' }, ['Poslednja aktivnost: ' + (last[email] ? fmt(last[email]) : 'nikad'), privateDot()]);
+      }
       d.founders.forEach(function (e) {
-        ul.appendChild(h('li', null, [h('span', { className: 'admin-email', text: e }), h('span', { className: 'tag', text: 'osnovni' }), e === ME ? h('span', { className: 'small muted', text: '(vi)' }) : null]));
+        ul.appendChild(h('li', null, [h('span', { className: 'admin-email', text: e }), h('span', { className: 'tag', text: 'osnovni' }), e === ME ? h('span', { className: 'small muted', text: '(vi)' }) : null, lastNode(e)]));
       });
       d.added.forEach(function (a) {
         ul.appendChild(h('li', null, [
           h('span', { className: 'admin-email', text: a.email }),
           h('span', { className: 'small muted', text: 'dodao/la ' + a.added_by + ', ' + fmt(a.added_at) }),
+          lastNode(a.email),
           a.email === ME ? h('span', { className: 'small muted', text: '(vi)' }) : h('button', { type: 'button', className: 'button button-small button-danger-outline', text: 'Ukloni', onclick: function () {
             if (!confirm('Ukloniti ' + a.email + ' iz administratora?')) return;
             api('/admin/api/admins/remove', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: a.email }) })
@@ -422,6 +440,7 @@
   // ---- start
   Promise.all([api('/admin/api/me'), api('/admin/api/form')]).then(function (res) {
     ME = res[0].email;
+    CAN_VIEW_AUDIT = !!res[0].canViewAudit;
     document.getElementById('me').textContent = res[0].email;
     FORM = res[1].form;
     QUESTIONS = []; FORM.sections.forEach(function (s) { s.questions.forEach(function (q) { QUESTIONS.push(q); }); });

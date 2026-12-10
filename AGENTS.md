@@ -21,6 +21,11 @@ keeps it true. Treat any regression as **P0/P1**, never as a nit.
 - Error responses must not echo submitted values, unexpected keys, stack traces or database errors.
 - Logs (`console.*`) must never contain emails, answers, IP addresses, tokens or request bodies. They may contain
   only fixed reason codes and error *names*.
+- The activity log (`/admin/api/audit`): every admin sees the changes (`review`, `delete`, `admin`). Logins
+  and views of the answers (`view`), downloads (`export`) and each admin's last activity (`lastActivity` in
+  `GET /admin/api/admins`) reach only the addresses in the `AUDIT_VIEWERS` secret, filtered in SQL on the
+  server. Unset means nobody (owner request 2026-12-10). On the page those rows carry an orange dot, meaning
+  "Vidljivo samo vama" (visible to you only).
 - The audit log (`audit_log`) holds the admin's email, the action, the response id and a fixed detail. It never
   holds a respondent's email or answers. The one exception is an `admin` line, whose detail names the
   *administrator* added or removed (`dodat: …` / `uklonjen: …`).

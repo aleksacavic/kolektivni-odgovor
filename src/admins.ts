@@ -7,6 +7,13 @@ import { isSameOrigin, json, readBodyLimited } from './http.ts';
 import { decideRequest, forgetRequest, listRequests } from './requests.ts';
 
 export const MAX_ADDED_ADMINS = 50;
+
+// Who sees when each administrator logged in / looked at the answers ('view' lines), downloads
+// ('export') and each admin's last activity: only the addresses in the AUDIT_VIEWERS secret (owner
+// request 2026-12-10). Unset means nobody: it fails closed. The server filters; the page only shows.
+export function canViewAudit(actor: string, env: Env): boolean {
+  return parseAllowedEmails(env.AUDIT_VIEWERS).has(actor);
+}
 const ADMIN_EMAIL_RE = /^[a-z0-9.!#$%&'+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
 
 // One exact address, lower-cased; null when it is not a plain email address.
@@ -60,7 +67,12 @@ export async function handleAdmins(req: Request, env: Env, actor: string, path: 
   if (path === '/admin/api/admins') {
     if (req.method === 'GET') {
       const { results } = await env.DB.prepare(`SELECT email, added_at, added_by FROM admins ORDER BY added_at`).all();
-      return json({ founders: [...founders].sort(), added: results ?? [], requests: await listRequests(env), max: MAX_ADDED_ADMINS }, 200, 'admin');
+      const out: Record<string, unknown> = { founders: [...founders].sort(), added: results ?? [], requests: await listRequests(env), max: MAX_ADDED_ADMINS };
+      if (canViewAudit(actor, env)) {
+        const last = await env.DB.prepare(`SELECT actor, MAX(at) AS last_at FROM audit_log GROUP BY actor`).all<{ actor: string; last_at: string }>();
+        out.lastActivity = Object.fromEntries((last.results ?? []).map((r) => [r.actor, r.last_at]));
+      }
+      return json(out, 200, 'admin');
     }
     if (req.method !== 'POST') return json({ error: 'Metoda nije dozvoljena.' }, 405, 'admin');
     if (!csrfOk(req)) return json({ error: 'Zabranjeno.' }, 403, 'admin');

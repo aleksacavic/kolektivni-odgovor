@@ -10,4 +10,5 @@ export interface Env {
   // Secrets (wrangler secret put): never committed.
   TURNSTILE_SECRET_KEY: string;
   ADMIN_EMAILS: string; // comma-separated exact addresses allowed into /admin
+  AUDIT_VIEWERS?: string; // who sees logins/views and downloads in the activity log; unset = nobody
 }
