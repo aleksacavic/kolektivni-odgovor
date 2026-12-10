@@ -114,7 +114,7 @@ export async function handleAi(req: Request, env: Env, actor: string, path: stri
 
   // GET: saved proposals for the chosen filters (latest per question) and today's usage.
   if (path === '/admin/api/ai' && req.method === 'GET') {
-    const f = parseFilters(url.searchParams.get('status') ?? 'included', url.searchParams.get('emirat') ?? '');
+    const f = parseFilters(url.searchParams.get('status') ?? 'included_new', url.searchParams.get('emirat') ?? '');
     if (!f) return json({ error: 'Neispravan filter.' }, 400, 'admin');
     const sql = filterSql(f);
     const statIds = statQuestions().map((q) => q.id);

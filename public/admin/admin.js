@@ -489,11 +489,11 @@
   function runAi(q, f) {
     var key = aiKey(f), busyKey = key + '#' + q.id;
     if (AI.busy[busyKey]) return Promise.resolve();
-    AI.busy[busyKey] = true; renderAi();
+    AI.busy[busyKey] = true; aiRefresh(q);
     return api('/admin/api/ai/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: q.id, status: f.status, emirat: f.emirat }) })
       .then(function (d) { setUsage(d); if (AI.key === key) AI.proposals[q.id] = d.proposal; })
       .catch(function (e) { flash(q.short + ': ' + e.message); throw e; })
-      .then(function () { delete AI.busy[busyKey]; renderAi(); }, function (e) { delete AI.busy[busyKey]; renderAi(); throw e; });
+      .then(function () { delete AI.busy[busyKey]; aiRefresh(q); }, function (e) { delete AI.busy[busyKey]; aiRefresh(q); throw e; });
   }
   function pctText(p) { return Math.round(p) + '%'; }
   function copyText(t, done) { navigator.clipboard.writeText(t).then(function () { flash(done); }, function () { flash('Kopiranje nije uspelo.'); }); }
@@ -525,10 +525,9 @@
       ]),
     ];
   }
-  function renderAi() {
-    var box = document.getElementById('ai-list'); clear(box);
-    QUESTIONS.forEach(function (q, idx) {
-      var kind = questionKind(q); if (!kind) return;
+  // One card per question. A run updates only its own card (aiRefresh), so the page never jumps.
+  function aiCard(q, idx) {
+      var kind = questionKind(q); if (!kind) return null;
       var num = idx + 1, body = [], actions = [];
       if (kind === 'stat' || kind === 'profile') {
         var r = AI.stats[q.id];
@@ -549,11 +548,23 @@
         body.push(p ? h('p', { className: 'ai-output', text: p.output }) : h('p', { className: 'muted small', text: busy ? 'AI piše predlog…' : 'Još nema AI predloga za ovaj izbor odgovora.' }));
         if (p) body.push(h('p', { className: 'caption muted', text: 'AI predlog od ' + fmt(p.at) + ' · ' + p.responses + ' odgovora · pokrenuo/la ' + p.actor }));
       }
-      box.appendChild(h('article', { className: 'card ai-card' }, [
+      return h('article', { className: 'card ai-card', 'data-q': q.id }, [
         h('span', { className: 'kind kind-' + kind, text: KIND_LABEL[kind] }),
         h('div', { className: 'ai-card-head' }, [h('p', { className: 'ai-q', text: num + '. ' + q.label }), h('div', { className: 'ai-actions' }, actions)]),
-      ].concat(body)));
-    });
+      ].concat(body));
+  }
+  function renderAi() {
+    var box = document.getElementById('ai-list'), frag = document.createDocumentFragment();
+    QUESTIONS.forEach(function (q, idx) { var c = aiCard(q, idx); if (c) frag.appendChild(c); });
+    clear(box); box.appendChild(frag);
+  }
+  function aiRefresh(q) {
+    var old = document.querySelector('#ai-list [data-q="' + q.id + '"]');
+    if (!old) return renderAi();
+    var wasFocused = old.contains(document.activeElement);
+    var card = aiCard(q, QUESTIONS.indexOf(q));
+    old.replaceWith(card);
+    if (wasFocused) { var b = card.querySelector('.ai-actions button:last-child'); if (b && !b.disabled) b.focus({ preventScroll: true }); }
   }
   ['ai-status', 'ai-emirat'].forEach(function (id) { document.getElementById(id).addEventListener('change', loadAi); });
   document.getElementById('ai-all').addEventListener('click', function () {
