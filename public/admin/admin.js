@@ -43,6 +43,7 @@
       if (tab === 'stats') renderStats();
       if (tab === 'audit') loadAudit();
       if (tab === 'admins') loadAdmins();
+      if (window.matchMedia('(max-width: 720px)').matches) window.scrollTo(0, 0); // bottom bar: start each tab at the top
     });
   });
 

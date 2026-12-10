@@ -141,3 +141,28 @@ table.data td.num { font-variant-numeric: tabular-nums; }
 .private-dot { display: inline-block; width: 7px; height: 7px; margin-left: 7px; border-radius: 50%; background: #F5A524; vertical-align: 1px; }
 #audit-scope .private-dot { margin: 0 4px 0 0; }
 .admin-list .last-activity { flex-basis: 100%; }
+
+/* Tabs: icons and short labels only on mobile, where the tabs become a bottom bar */
+.tab-ico, .tab-short { display: none; }
+@media (max-width: 720px) {
+  .main-tabs {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; margin: 0; gap: 0; overflow: visible;
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+    background: var(--surface); border-top: 1px solid var(--line); border-bottom: 0;
+    padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+    box-shadow: 0 -4px 16px rgba(0, 0, 0, .06);
+  }
+  .main-tab {
+    position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    min-height: 52px; padding: 4px 2px; margin: 0; border: 0; border-radius: 12px;
+    font-size: 11px; line-height: 1.1; white-space: nowrap; text-align: center;
+  }
+  .main-tab[aria-selected="true"] { background: var(--surface-2); border: 0; }
+  .main-tab:focus-visible { outline-offset: -2px; border-radius: 12px; }
+  .tab-ico { display: block; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .tab-long { display: none; }
+  .tab-short { display: block; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .main-tab .tab-badge { position: absolute; top: 2px; left: calc(50% + 6px); font-size: 10px; line-height: 16px; min-width: 16px; padding: 0 4px; }
+  .admin-main { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 600px) { .admin-bar #me { display: none; } }
