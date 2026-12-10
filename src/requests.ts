@@ -8,10 +8,6 @@ import { serveStatic } from './static.ts';
 
 export const MAX_PENDING_REQUESTS = 100;
 
-function audit(env: Env, at: string, actor: string, detail: string): D1PreparedStatement {
-  return env.DB.prepare(`INSERT INTO audit_log (at, actor, action, target_id, detail) VALUES (?1, ?2, 'admin', NULL, ?3)`).bind(at, actor, detail);
-}
-
 // Only these paths are open to a signed-in person who is not an administrator.
 export async function handleNonAdmin(req: Request, env: Env, email: string, path: string): Promise<Response> {
   const p = path.toLowerCase();
@@ -84,25 +80,43 @@ export async function listRequests(env: Env): Promise<unknown[]> {
 
 export async function decideRequest(env: Env, actor: string, email: string, approve: boolean, maxAdmins: number): Promise<Response> {
   const now = new Date().toISOString();
-  const pending = await env.DB.prepare(`SELECT 1 FROM access_requests WHERE email = ?1 AND status = 'pending'`).bind(email).first();
-  if (!pending) return json({ error: 'Nije pronađeno.' }, 404, 'admin');
   if (approve) {
-    const count = await env.DB.prepare(`SELECT COUNT(*) AS n FROM admins`).first<{ n: number }>();
-    if ((count?.n ?? 0) >= maxAdmins) return json({ error: `Najviše ${maxAdmins} dodatih administratora.` }, 409, 'admin');
-    await env.DB.batch([
-      env.DB.prepare(`INSERT OR IGNORE INTO admins (email, added_at, added_by) VALUES (?1, ?2, ?3)`).bind(email, now, actor),
-      env.DB.prepare(`DELETE FROM access_requests WHERE email = ?1`).bind(email),
-      audit(env, now, actor, 'odobren zahtev: ' + email),
+    // All in one batch (one transaction), every condition inside the statements themselves: the
+    // insert happens only for a pending request while there is room; the audit line only if it
+    // inserted; the request is removed only once the address is an administrator.
+    const [ins, , del] = await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO admins (email, added_at, added_by)
+           SELECT ?1, ?2, ?3
+            WHERE EXISTS (SELECT 1 FROM access_requests WHERE email = ?1 AND status = 'pending')
+              AND NOT EXISTS (SELECT 1 FROM admins WHERE email = ?1)
+              AND (SELECT COUNT(*) FROM admins) < ?4`,
+      ).bind(email, now, actor, maxAdmins),
+      env.DB.prepare(
+        `INSERT INTO audit_log (at, actor, action, target_id, detail) SELECT ?1, ?2, 'admin', NULL, 'odobren zahtev: ' || ?3 WHERE changes() > 0`,
+      ).bind(now, actor, email),
+      env.DB.prepare(
+        `DELETE FROM access_requests WHERE email = ?1 AND status = 'pending' AND EXISTS (SELECT 1 FROM admins WHERE email = ?1)`,
+      ).bind(email),
     ]);
-  } else {
-    await env.DB.batch([
-      env.DB.prepare(`UPDATE access_requests SET status = 'rejected', decided_at = ?2, decided_by = ?3 WHERE email = ?1 AND status = 'pending'`).bind(email, now, actor),
-      audit(env, now, actor, 'odbijen zahtev: ' + email),
-    ]);
+    if (ins?.meta.changes || del?.meta.changes) return json({ ok: true }, 200, 'admin');
+    const pending = await env.DB.prepare(`SELECT 1 FROM access_requests WHERE email = ?1 AND status = 'pending'`).bind(email).first();
+    return pending
+      ? json({ error: `Najviše ${maxAdmins} dodatih administratora.` }, 409, 'admin')
+      : json({ error: 'Nije pronađeno.' }, 404, 'admin');
   }
+  const [upd] = await env.DB.batch([
+    env.DB.prepare(`UPDATE access_requests SET status = 'rejected', decided_at = ?2, decided_by = ?3 WHERE email = ?1 AND status = 'pending'`).bind(email, now, actor),
+    env.DB.prepare(
+      `INSERT INTO audit_log (at, actor, action, target_id, detail) SELECT ?1, ?2, 'admin', NULL, 'odbijen zahtev: ' || ?3 WHERE changes() > 0`,
+    ).bind(now, actor, email),
+  ]);
+  if (!upd?.meta.changes) return json({ error: 'Nije pronađeno.' }, 404, 'admin');
   return json({ ok: true }, 200, 'admin');
 }
 
+// Used when an administrator adds an address directly: its request (pending or rejected) is settled,
+// but only if the address really is an administrator now, so a failed add never loses a request.
 export function forgetRequest(env: Env, email: string): D1PreparedStatement {
-  return env.DB.prepare(`DELETE FROM access_requests WHERE email = ?1`).bind(email);
+  return env.DB.prepare(`DELETE FROM access_requests WHERE email = ?1 AND EXISTS (SELECT 1 FROM admins WHERE email = ?1)`).bind(email);
 }

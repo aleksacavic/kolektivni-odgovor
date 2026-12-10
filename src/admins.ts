@@ -17,9 +17,11 @@ export function normalizeAdminEmail(raw: unknown): string | null {
   return e;
 }
 
-// Founders plus added admins. If the table cannot be read, only the founders get in (fail closed).
+// Founders plus added admins. Fails closed: with no founders configured (ADMIN_EMAILS missing or
+// empty) nobody gets in, added admins included; if the table cannot be read, only the founders do.
 export async function allowedAdminEmails(env: Env): Promise<Set<string>> {
   const set = parseAllowedEmails(env.ADMIN_EMAILS);
+  if (set.size === 0) return set;
   try {
     const { results } = await env.DB.prepare(`SELECT email FROM admins`).all<{ email: string }>();
     for (const r of results ?? []) {
@@ -80,7 +82,7 @@ export async function handleAdmins(req: Request, env: Env, actor: string, path: 
         `INSERT INTO audit_log (at, actor, action, target_id, detail)
            SELECT ?1, ?2, 'admin', NULL, 'dodat: ' || ?3 WHERE changes() > 0`,
       ).bind(now, actor, email),
-      forgetRequest(env, email), // a pending or rejected request for this address is settled
+      forgetRequest(env, email), // settles a request for this address, only once it is an admin
     ]);
     if (!ins?.meta.changes) {
       const exists = await env.DB.prepare(`SELECT 1 FROM admins WHERE email = ?1`).bind(email).first();
