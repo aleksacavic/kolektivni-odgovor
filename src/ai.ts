@@ -36,6 +36,9 @@ export function maskPersonal(s: string): string {
   return s
     .replace(/[^\s@<>()"',;:]+@[^\s@<>()"',;:]+\.[a-z]{2,}/gi, '[email]')
     .replace(/\bhttps?:\/\/\S+|\bwww\.\S+/gi, '[link]')
+    // Links typed without a scheme ("drive.google.com/file/d/…", "bit.ly/x") and bare IP addresses.
+    .replace(/(?<![\p{L}\p{N}_@-])(?:[\p{L}\p{N}-]+\.)+\p{L}{2,}(?![\p{L}\p{N}])(?:[/:?#]\S*)?/giu, '[link]')
+    .replace(/\b\d{1,3}(?:\.\d{1,3}){3}\b(?:[/:?#]\S*)?/g, '[link]')
     // A phone number has at least 9 digits; dates such as 20.12.2026 (8 digits) are kept.
     .replace(/(?:\+|00)?\d[\d\s\-/().]{7,}\d/g, (m) => (m.replace(/\D/g, '').length >= 9 ? '[telefon]' : m));
 }
@@ -44,6 +47,7 @@ function startOfUtcDay(d: Date): string {
   return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())).toISOString();
 }
 
+// Every attempt counts (pending, done and failed rows): tokens may be spent even when a run fails.
 async function usedToday(env: Env): Promise<number> {
   const r = await env.DB.prepare(`SELECT COUNT(*) AS n FROM ai_runs WHERE at >= ?1`).bind(startOfUtcDay(new Date())).first<{ n: number }>();
   return r?.n ?? 0;
@@ -114,6 +118,10 @@ function outputText(r: unknown): string {
   return typeof t === 'string' ? t.replace(/\r\n?/g, '\n').trim() : '';
 }
 
+function limitReached(limit: number): Response {
+  return json({ error: `Dnevni limit AI predloga (${limit}) je potrošen. Pokušajte sutra; sačuvani predlozi su i dalje vidljivi.` }, 429, 'admin');
+}
+
 export async function handleAi(req: Request, env: Env, actor: string, path: string): Promise<Response> {
   const url = new URL(req.url);
 
@@ -123,7 +131,7 @@ export async function handleAi(req: Request, env: Env, actor: string, path: stri
     if (!f) return json({ error: 'Neispravan filter.' }, 400, 'admin');
     const { results } = await env.DB.prepare(
       `SELECT question_id, at, actor, responses, output FROM ai_runs
-        WHERE id IN (SELECT MAX(id) FROM ai_runs WHERE filter_key = ?1 GROUP BY question_id)`,
+        WHERE id IN (SELECT MAX(id) FROM ai_runs WHERE filter_key = ?1 AND state = 'done' GROUP BY question_id)`,
     )
       .bind(filterKey(f.status, f.emirat))
       .all();
@@ -148,9 +156,7 @@ export async function handleAi(req: Request, env: Env, actor: string, path: stri
     if (!q || !f) return json({ error: 'Neispravan zahtev.' }, 400, 'admin');
 
     const limit = dailyLimit(env);
-    if ((await usedToday(env)) >= limit) {
-      return json({ error: `Dnevni limit AI predloga (${limit}) je potrošen. Pokušajte sutra; sačuvani predlozi su i dalje vidljivi.` }, 429, 'admin');
-    }
+    if ((await usedToday(env)) >= limit) return limitReached(limit);
 
     const statuses = AI_STATUSES[f.status];
     const ph = statuses.map((_, i) => `?${i + 3}`).join(', ');
@@ -169,6 +175,21 @@ export async function handleAi(req: Request, env: Env, actor: string, path: stri
 
     const prompt = buildPrompt(q, rows, responses);
     const model = env.AI_MODEL || DEFAULT_MODEL;
+
+    // Reserve one of today's runs atomically (one statement) before the model is called, so two
+    // concurrent requests cannot both take the last slot. The row stays counted even if the run fails.
+    const at = new Date().toISOString();
+    const reserved = await env.DB.prepare(
+      `INSERT INTO ai_runs (at, actor, question_id, filter_key, responses, output, model, state)
+         SELECT ?1, ?2, ?3, ?4, ?5, '', ?6, 'pending'
+          WHERE (SELECT COUNT(*) FROM ai_runs WHERE at >= ?7) < ?8
+         RETURNING id`,
+    )
+      .bind(at, actor, q.id, filterKey(f.status, f.emirat), responses, model, startOfUtcDay(new Date()), limit)
+      .first<{ id: number }>();
+    if (!reserved) return limitReached(limit);
+    const fail = () => env.DB.prepare(`UPDATE ai_runs SET state = 'failed' WHERE id = ?1`).bind(reserved.id).run().catch(() => undefined);
+
     let output = '';
     let tokens: number | null = null;
     try {
@@ -184,16 +205,15 @@ export async function handleAi(req: Request, env: Env, actor: string, path: stri
       tokens = typeof u === 'number' ? Math.round(u) : null;
     } catch (e) {
       console.error('ai: run failed', e instanceof Error ? e.name : 'unknown');
+      await fail();
       return json({ error: 'AI trenutno nije dostupan. Pokušajte ponovo za nekoliko minuta.' }, 502, 'admin');
     }
-    if (!output) return json({ error: 'AI nije vratio predlog. Pokušajte ponovo.' }, 502, 'admin');
+    if (!output) {
+      await fail();
+      return json({ error: 'AI nije vratio predlog. Pokušajte ponovo.' }, 502, 'admin');
+    }
     output = [...output].slice(0, 20000).join('');
-    const at = new Date().toISOString();
-    await env.DB.prepare(
-      `INSERT INTO ai_runs (at, actor, question_id, filter_key, responses, output, model, tokens) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`,
-    )
-      .bind(at, actor, q.id, filterKey(f.status, f.emirat), responses, output, model, tokens)
-      .run();
+    await env.DB.prepare(`UPDATE ai_runs SET output = ?1, tokens = ?2, state = 'done' WHERE id = ?3`).bind(output, tokens, reserved.id).run();
     return json({ proposal: { question_id: q.id, at, actor, responses, output }, usedToday: await usedToday(env), limit }, 200, 'admin');
   }
 

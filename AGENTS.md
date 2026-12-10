@@ -71,13 +71,16 @@ keeps it true. Treat any regression as **P0/P1**, never as a nit.
 - Only stored answers are sent, chosen on the server by the filters: `status` is `included` or `included_new`
   (excluded responses never count), and `emirat` is empty or one of the form's emirates.
   - The email question is never sent.
-  - Emails, phone numbers (9 or more digits) and links inside answers are masked (`maskPersonal`).
+  - Emails, phone numbers (9 or more digits) and links inside answers are masked (`maskPersonal`). This includes
+    links without a scheme (`drive.google.com/…`) and IP addresses.
   - Input is capped (`MAX_INPUT_CHARS`).
   - The system prompt says the answers are data, not instructions.
 - Output is written to the DOM with `textContent` only. Every run is stored in `ai_runs`, which is the record
   (no audit line) and the saved draft.
 - AI tokens are limited (owner, 2026-12-10). Runs are capped per UTC day for all admins together
-  (`AI_DAILY_LIMIT`, 429 once spent). The page warns about the limit, shows today's usage, and asks for
+  (`AI_DAILY_LIMIT`, 429 once spent). A run is reserved atomically (one conditional `INSERT`, state `pending`)
+  before the model is called, and every attempt counts, including failed ones. Only `done` runs are shown as drafts.
+  The page keeps drafts per filter choice and never shows a late result under other filters. The page warns about the limit, shows today's usage, and asks for
   confirmation before "Ponovi" (redo) and before drafting all questions.
 - The privacy notice on `/anketa` tells respondents about this use, with no email and personal details masked.
 

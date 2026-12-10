@@ -441,8 +441,11 @@
   });
 
   // ---- AI predlog: a proposed collective answer per question (Workers AI), with filters.
-  var AI = { proposals: {}, busy: {} };
+  // Proposals and running requests belong to one filter choice (status|emirat). A result that comes
+  // back after the filters changed is never shown under the new choice.
+  var AI = { key: '', proposals: {}, busy: {}, seq: 0 };
   function aiFilters() { return { status: document.getElementById('ai-status').value, emirat: document.getElementById('ai-emirat').value }; }
+  function aiKey(f) { return f.status + '|' + f.emirat; }
   function aiQuestions() { return QUESTIONS.filter(function (q) { return q.type !== 'email'; }); }
   function aiCount() {
     var f = aiFilters();
@@ -463,26 +466,29 @@
   }
   function loadAi() {
     fillAiEmirat();
-    var f = aiFilters();
+    var f = aiFilters(), key = aiKey(f), seq = ++AI.seq;
+    if (AI.key !== key) { AI.key = key; AI.proposals = {}; renderAi(); }
     document.getElementById('ai-count').textContent = 'U izboru: ' + aiCount() + ' odgovora.';
     return api('/admin/api/ai?status=' + encodeURIComponent(f.status) + '&emirat=' + encodeURIComponent(f.emirat)).then(function (d) {
+      if (seq !== AI.seq || key !== AI.key) return; // a newer load or another filter choice won
       AI.proposals = {}; d.proposals.forEach(function (p) { AI.proposals[p.question_id] = p; });
       setUsage(d); renderAi();
     }).catch(function (e) { flash(e.message); });
   }
-  function runAi(q) {
-    if (AI.busy[q.id]) return Promise.resolve();
-    AI.busy[q.id] = true; renderAi();
-    var f = aiFilters();
+  // f: the filters captured when the run was asked for (not read again later).
+  function runAi(q, f) {
+    var key = aiKey(f), busyKey = key + '#' + q.id;
+    if (AI.busy[busyKey]) return Promise.resolve();
+    AI.busy[busyKey] = true; renderAi();
     return api('/admin/api/ai/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: q.id, status: f.status, emirat: f.emirat }) })
-      .then(function (d) { AI.proposals[q.id] = d.proposal; setUsage(d); })
+      .then(function (d) { setUsage(d); if (AI.key === key) AI.proposals[q.id] = d.proposal; })
       .catch(function (e) { flash(q.short + ': ' + e.message); throw e; })
-      .then(function () { AI.busy[q.id] = false; renderAi(); }, function (e) { AI.busy[q.id] = false; renderAi(); throw e; });
+      .then(function () { delete AI.busy[busyKey]; renderAi(); }, function (e) { delete AI.busy[busyKey]; renderAi(); throw e; });
   }
   function renderAi() {
     var box = document.getElementById('ai-list'); clear(box);
     aiQuestions().forEach(function (q, idx) {
-      var p = AI.proposals[q.id], busy = AI.busy[q.id];
+      var p = AI.proposals[q.id], busy = AI.busy[AI.key + '#' + q.id];
       var card = h('article', { className: 'card ai-card' }, [
         h('div', { className: 'ai-card-head' }, [
           h('p', { className: 'ai-q', text: (idx + 1) + '. ' + q.label }),
@@ -492,7 +498,7 @@
             } }) : null,
             h('button', { type: 'button', className: 'button button-small' + (p ? ' button-secondary' : ''), disabled: busy ? true : null, text: busy ? 'AI radi…' : (p ? 'Ponovi' : 'Napravi predlog'), onclick: function () {
               if (p && !confirm('Ponoviti AI predlog za ovo pitanje? Troši jedan od preostalih ' + AI.left + ' današnjih AI predloga.')) return;
-              runAi(q).catch(function () {});
+              runAi(q, aiFilters()).catch(function () {});
             } }),
           ]),
         ]),
@@ -508,7 +514,10 @@
     if (todo.length === 0) { flash('Sva pitanja već imaju predlog. Za novi predlog koristite „Ponovi” kod pitanja.'); return; }
     if (todo.length > AI.left) { flash('Za ' + todo.length + ' pitanja treba ' + todo.length + ' AI predloga, a danas je preostalo ' + AI.left + '.'); return; }
     if (!confirm('Napraviti predlog za ' + todo.length + ' pitanja bez predloga? To troši ' + todo.length + ' od preostalih ' + AI.left + ' današnjih AI predloga.')) return;
-    todo.reduce(function (chain, q) { return chain.then(function () { return runAi(q); }); }, Promise.resolve()).catch(function () {});
+    var f = aiFilters(), key = aiKey(f);
+    todo.reduce(function (chain, q) {
+      return chain.then(function () { return AI.key === key ? runAi(q, f) : undefined; }); // stop if the filters changed
+    }, Promise.resolve()).catch(function () {});
   });
   document.getElementById('ai-copy').addEventListener('click', function () {
     var out = [];
