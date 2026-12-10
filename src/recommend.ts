@@ -8,6 +8,10 @@ import { allQuestions, type Question } from './form.ts';
 export const PROFILE_QUESTIONS = new Set(['emirat', 'usaglasavanje']);
 // Within this many percentage points of the leading option there is no clear winner.
 export const CLOSE_GAP_PP = 10;
+// Decisions compare whole vote counts, never rounded or floating-point percentages:
+// "more than half" is 2·count > answered; "at least 10 points ahead" is 100·(a − b) ≥ 10·answered.
+const isMajority = (count: number, answered: number) => 2 * count > answered;
+const gapAtLeast = (a: number, b: number, answered: number) => 100 * (a - b) >= CLOSE_GAP_PP * answered;
 // Below this many answers the percentages are shown with a small-sample warning.
 export const SMALL_SAMPLE = 10;
 
@@ -96,7 +100,7 @@ export function recommend(question: Question, total: number, values: { response_
     const cut = ranked[k - 1]?.count ?? 0;
     // The top k by votes; an option tied with the k-th is kept too, so nothing is cut by order alone.
     const picks = ranked.filter((o, i) => o.count > 0 && (i < k || o.count === cut));
-    const majority = picks.filter((o) => o.pct > 50);
+    const majority = picks.filter((o) => isMajority(o.count, answered));
     explanation.push(
       `Pravilo: zajednički odgovor navodi ${k} opcije sa najviše glasova, redom po broju glasova` +
         (picks.length > k ? `; na ${k}. mestu je nerešeno (${cut} glasova), pa su navedene sve izjednačene opcije.` : '.'),
@@ -112,18 +116,18 @@ export function recommend(question: Question, total: number, values: { response_
 
   const first = ranked[0]!, second = ranked[1];
   const lead = first.pct - (second?.pct ?? 0);
-  if (first.pct > 50) {
+  if (isMajority(first.count, answered)) {
     explanation.push(`Pravilo: opcija koju bira više od polovine (apsolutna većina) postaje zajednički stav. ${q(first.label)} ima ${fmtPct(first.pct)} (${first.count} od ${answered}).`);
     return { ...base, rule: 'absolute', picks: [first.label], summary: `Većina (${fmtPct(first.pct)}, ${first.count} od ${answered}) bira: ${first.label}.`, explanation };
   }
-  if (lead >= CLOSE_GAP_PP) {
+  if (gapAtLeast(first.count, second?.count ?? 0, answered)) {
     explanation.push(
       `Pravilo: nijedna opcija nema više od polovine, ali ${q(first.label)} vodi ${Math.round(lead)} procentnih poena ispred sledeće (${q(second!.label)}, ${fmtPct(second!.pct)}); ` +
         `razlika od najmanje ${CLOSE_GAP_PP} poena znači relativnu većinu.`,
     );
     return { ...base, rule: 'relative', picks: [first.label], summary: `Najviše glasova (${fmtPct(first.pct)}, ${first.count} od ${answered}; relativna većina): ${first.label}.`, explanation };
   }
-  const close = ranked.filter((o) => o.count > 0 && first.pct - o.pct < CLOSE_GAP_PP);
+  const close = ranked.filter((o) => o.count > 0 && !gapAtLeast(first.count, o.count, answered));
   explanation.push(
     `Pravilo: nijedna opcija nema više od polovine, a ove su na manje od ${CLOSE_GAP_PP} procentnih poena od prve, pa nema jasnog pobednika; ` +
       'zajednički odgovor ih navodi zajedno kao podjednako važne.',

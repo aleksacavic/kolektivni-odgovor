@@ -64,3 +64,18 @@ test('profile questions show the distribution only, with no decision', () => {
 test('no answers gives no recommendation', () => {
   assert.equal(recommend(Q('kanali'), 3, []).rule, 'none');
 });
+
+test('exact thresholds are decided on whole counts, not floating-point percentages', () => {
+  // 10, 7, 7, 6 of 30: the leader is exactly 10 points ahead → relative majority
+  const r = recommend(Q('kanali'), 30, rows('kanali', [...seq(10, 1, 0), ...seq(7, 11, 1), ...seq(7, 18, 2), ...seq(6, 25, 3)]));
+  assert.equal(r.rule, 'relative');
+  assert.deepEqual(r.picks, [Q('kanali').options![0]]);
+  // 10, 8, 7, 5 of 30: 6.7 points → close; an option exactly 10 points behind (7 vs 10) is not close
+  const c = recommend(Q('kanali'), 30, rows('kanali', [...seq(10, 1, 0), ...seq(8, 11, 1), ...seq(7, 19, 2), ...seq(5, 26, 3)]));
+  assert.equal(c.rule, 'close');
+  assert.deepEqual(c.picks, [Q('kanali').options![0], Q('kanali').options![1]]);
+  // exactly half is not a majority
+  const h = recommend(Q('kanali'), 10, rows('kanali', [...seq(5, 1, 0), ...seq(5, 6, 1)]));
+  assert.notEqual(h.rule, 'absolute');
+  assert.equal(h.rule, 'close');
+});
