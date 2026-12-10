@@ -50,7 +50,7 @@ export const OTHER_LABEL = 'Drugo';
 export const COUNTRY = 'Ujedinjeni Arapski Emirati (UAE)';
 
 export const FORM: FormDefinition = {
-  version: '2026-12-10.2',
+  version: '2026-12-10.3',
   title: 'Vaš glas iz dijaspore: Kako treba da izgleda nova Kancelarija za dijasporu?',
   deadline: '2026-12-20',
   sections: [
@@ -83,13 +83,6 @@ export const FORM: FormDefinition = {
             'Kroz udruženje / klub u UAE',
           ],
           allowOther: true,
-        },
-        {
-          id: 'zajednica_naziv',
-          type: 'text',
-          label: 'Naziv vaše grupe, udruženja ili kluba (opciono)',
-          help: 'Pomaže administratorima da povežu odgovore iz iste zajednice.',
-          maxLength: 160,
         },
       ],
     },
@@ -166,6 +159,7 @@ export const FORM: FormDefinition = {
           id: 'komentar',
           type: 'textarea',
           label: 'Imate li još neki komentar, kritiku, sugestiju ili dodatne napomene koje želite da podelite sa nama?',
+          required: true,
         },
         {
           id: 'prilog',

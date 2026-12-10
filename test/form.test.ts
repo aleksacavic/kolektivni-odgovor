@@ -13,6 +13,7 @@ function valid(extra: Record<string, unknown> = {}) {
       predlozi: 'Mobilni konzularni dani.',
       kanali: FORM.sections[2]!.questions[1]!.options![0],
       ukljucivanje: FORM.sections[2]!.questions[2]!.options![1],
+      komentar: 'Sve pohvale.',
     },
     other: { oblasti: 'Sport' },
     consent: true,
@@ -60,6 +61,11 @@ test('unexpected fields and unknown questions are refused', () => {
   const extra = valid();
   (extra.answers as Record<string, unknown>).hack = 'x';
   assert.equal(validateSubmission(extra).ok, false);
+});
+
+test('only the "talked with others" question and the report link are optional', () => {
+  const optional = allQuestions().filter((q) => !q.required).map((q) => q.id);
+  assert.deepEqual(optional, ['usaglasavanje', 'prilog']);
 });
 
 test('emirate must be one of the seven', () => {
