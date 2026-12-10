@@ -53,7 +53,10 @@ keeps it true. Treat any regression as **P0/P1**, never as a nit.
   are acceptable; user text in SQL is not.
 - Pages: no inline scripts and no `on*=` handlers (the CSP forbids them). Data goes into the DOM through
   `textContent`/DOM APIs, never `innerHTML` with data.
-- CSV export: every cell goes through `csvCell` (quoted, formula-prefixed).
+- CSV export: every cell goes through `csvCell` (quoted, formula-prefixed). There are two exports.
+  `/admin/api/export.csv` is the private one: every response, with email and notes. `/admin/api/collective.csv`
+  is the collective answer for forwarding: only UAE responses that are `included` (plus `new` with `?new=1`),
+  with no email, note, id or time. The "Zajednički odgovor" tab uses only the collective export.
 
 ### 4. CSRF on admin actions
 - State-changing admin endpoints (`POST /admin/api/responses/{id}/review`, `DELETE /admin/api/responses/{id}`,
@@ -65,10 +68,17 @@ keeps it true. Treat any regression as **P0/P1**, never as a nit.
   refused, the body must be JSON and at most 64 KB, and validation runs before Turnstile.
 - Every question is required except `usaglasavanje` (how the answer was gathered) and `prilog` (link to an
   attachment). This is the owners' decision of 2026-12-10. Checkbox questions allow at most `maxChoices`.
-- The country is fixed: `group_key` is always `Ujedinjeni Arapski Emirati (UAE)`.
-- **Every valid answer must be stored** ("all answers HAVE to be registered", owner decision 2026-12-10). A form
-  sent with an older `formVersion` is accepted, not refused. Answers to unknown or old questions are kept as
-  text. The response row and its `answers` rows are written together, and a half-written response is removed.
+- The country is fixed: `group_key` is always `Ujedinjeni Arapski Emirati (UAE)`, on submission and in admin
+  review. The review endpoint accepts only `status` and `note`.
+- **Every valid answer must be stored** ("all answers HAVE to be registered", owner decision 2026-12-10).
+  - A form sent with a known older `formVersion` (`PAST_FORM_VERSIONS`; add the old version whenever
+    `FORM.version` is bumped) is validated leniently. Questions that are now required are optional, except the
+    email, and choices that are no longer offered are kept as text (`is_other`).
+  - An unknown or missing version is validated strictly.
+  - Answers to removed questions are kept as text.
+  - Consent and the Turnstile token are always required.
+  - The response row and all its `answers` rows are written in **one** D1 batch (one transaction), never in
+    separate calls.
 - Consent: the checkbox is required and unticked by default. `consent_at` is recorded.
 
 ### 6. Abuse

@@ -1,7 +1,7 @@
 // The owners' API under /admin/api/. index.ts has already validated the Access JWT and the
 // allow-list before any of this runs; `actor` is the verified email.
 import type { Env } from './env.ts';
-import { allQuestions, FORM, normalizeGroup } from './form.ts';
+import { allQuestions, COUNTRY, FORM } from './form.ts';
 import { handleAdmins } from './admins.ts';
 import { csvCell } from './csv.ts';
 import { isSameOrigin, json, readBodyLimited, securityHeaders } from './http.ts';
@@ -108,7 +108,8 @@ export async function handleAdminApi(req: Request, env: Env, actor: string, path
     }
     if (typeof body !== 'object' || body === null || Array.isArray(body)) return json({ error: 'Neispravan zahtev.' }, 400, 'admin');
     const b = body as Record<string, unknown>;
-    if (Object.keys(b).some((k) => !['status', 'note', 'group'].includes(k))) return json({ error: 'Neispravan zahtev.' }, 400, 'admin');
+    // The country is fixed (UAE): an administrator cannot move a response to another group.
+    if (Object.keys(b).some((k) => !['status', 'note'].includes(k))) return json({ error: 'Neispravan zahtev.' }, 400, 'admin');
     const status = b.status;
     if (typeof status !== 'string' || !(STATUSES as readonly string[]).includes(status)) return json({ error: 'Neispravan status.' }, 400, 'admin');
     let note: string | null = null;
@@ -116,18 +117,12 @@ export async function handleAdminApi(req: Request, env: Env, actor: string, path
       if (typeof b.note !== 'string' || [...b.note].length > 2000) return json({ error: 'Beleška je predugačka.' }, 400, 'admin');
       note = b.note.trim() || null;
     }
-    // An administrator may correct the country a response is grouped under (e.g. "Nemacka" → "Nemačka").
-    let group: string | null = null;
-    if (b.group !== undefined && b.group !== null) {
-      if (typeof b.group !== 'string' || [...b.group.trim()].length > 80 || !b.group.trim()) return json({ error: 'Neispravna država.' }, 400, 'admin');
-      group = normalizeGroup(b.group);
-    }
     const idNum = Number(id);
     const [upd] = await env.DB.batch([
       env.DB.prepare(
-        `UPDATE responses SET status = ?2, admin_note = ?3, group_key = COALESCE(?4, group_key), reviewed_at = ?5, reviewed_by = ?6 WHERE id = ?1`,
-      ).bind(idNum, status, note, group, now, actor),
-      audit(env, now, actor, 'review', idNum, group ? `${status}; group changed` : status),
+        `UPDATE responses SET status = ?2, admin_note = ?3, reviewed_at = ?4, reviewed_by = ?5 WHERE id = ?1`,
+      ).bind(idNum, status, note, now, actor),
+      audit(env, now, actor, 'review', idNum, status),
     ]);
     if (!upd?.meta.changes) return json({ error: 'Nije pronađeno.' }, 404, 'admin');
     return json({ ok: true }, 200, 'admin');
@@ -168,6 +163,25 @@ export async function handleAdminApi(req: Request, env: Env, actor: string, path
     return new Response(body, { status: 200, headers: h });
   }
 
+  // The collective answer for forwarding: only the UAE responses that are part of it ('included', and
+  // 'new' when asked), and no email, administrator note, id or time: nothing that identifies a person.
+  if (path === '/admin/api/collective.csv' && req.method === 'GET') {
+    if (req.headers.get('X-Admin-Action') !== '1') return json({ error: 'Zabranjeno.' }, 403, 'admin');
+    const withNew = url.searchParams.get('new') === '1';
+    const [list] = await env.DB.batch<ResponseRow>([
+      env.DB.prepare(
+        `SELECT * FROM responses WHERE group_key = ?1 AND status IN ('included', ?2) ORDER BY id`,
+      ).bind(COUNTRY, withNew ? 'new' : 'included'),
+      audit(env, now, actor, 'export', null, withNew ? 'collective+new' : 'collective'),
+    ]);
+    const h = new Headers({
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': 'attachment; filename="zajednicki-odgovor-uae.csv"',
+    });
+    securityHeaders(h, 'admin');
+    return new Response('\ufeff' + toCollectiveCsv(list?.results ?? []), { status: 200, headers: h });
+  }
+
   if (path === '/admin/api/audit' && req.method === 'GET') {
     const { results } = await env.DB.prepare(
       `SELECT id, at, actor, action, target_id, detail FROM audit_log ORDER BY id DESC LIMIT 300`,
@@ -185,6 +199,21 @@ function safeParse(s: string): Record<string, unknown> {
   } catch {
     return {};
   }
+}
+
+// Questions that identify the person (the email) are never part of the collective answer.
+export function collectiveQuestions() {
+  return allQuestions().filter((q) => q.type !== 'email');
+}
+
+export function toCollectiveCsv(rows: Pick<ResponseRow, 'answers_json'>[]): string {
+  const qs = collectiveQuestions();
+  const lines = [['Br.', ...qs.map((q) => q.label)].map(csvCell).join(',')];
+  rows.forEach((r, i) => {
+    const a = safeParse(r.answers_json);
+    lines.push([i + 1, ...qs.map((q) => a[q.id])].map(csvCell).join(','));
+  });
+  return lines.join('\r\n') + '\r\n';
 }
 
 export function toCsv(rows: ResponseRow[]): string {

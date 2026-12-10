@@ -46,6 +46,16 @@ export interface FormDefinition {
 
 export const OTHER_LABEL = 'Drugo';
 
+// Versions that were live before the current one. A page opened under one of them may not show a
+// question that is now required, or may offer a choice that has since changed. Its answers are
+// still registered: validateSubmission runs in lenient mode for these versions (see below).
+// When FORM.version is bumped, add the old version here.
+export const PAST_FORM_VERSIONS: readonly string[] = ['2026-12-10.2'];
+
+export function isPastVersion(v: unknown): boolean {
+  return typeof v === 'string' && v !== FORM.version && PAST_FORM_VERSIONS.includes(v);
+}
+
 // The portal collects answers from one country only: every response belongs to this group, and the
 // administrators combine them into this country's collective answer.
 export const COUNTRY = 'Ujedinjeni Arapski Emirati (UAE)';
@@ -234,10 +244,15 @@ function chars(s: string): number {
 
 export const SUBMISSION_FIELDS = ['answers', 'other', 'consent', 'formVersion', 'turnstileToken'] as const;
 
+// Lenient mode (a page from a known older version, isPastVersion): a question the old page may not
+// have shown is not required (except the email), and a choice that is no longer offered is kept as
+// text (is_other) instead of being refused. Everything else (types, lengths, consent, Turnstile
+// token) is checked as usual. An unknown or missing version is validated strictly.
 export function validateSubmission(body: unknown, form: FormDefinition = FORM): SubmissionResult {
   const errors: Record<string, string> = {};
   if (typeof body !== 'object' || body === null || Array.isArray(body)) return { ok: false, errors: { form: 'Neispravan zahtev.' } };
   const b = body as Record<string, unknown>;
+  const lenient = form === FORM && isPastVersion(b.formVersion);
   for (const k of Object.keys(b)) {
     if (!(SUBMISSION_FIELDS as readonly string[]).includes(k)) return { ok: false, errors: { form: 'Neispravan zahtev.' } };
   }
@@ -265,9 +280,10 @@ export function validateSubmission(body: unknown, form: FormDefinition = FORM): 
     if (otherRaw !== undefined && typeof otherRaw !== 'string') { errors[q.id] = 'Neispravan odgovor.'; continue; }
     if (chars(otherText) > 200) { errors[q.id] = 'Odgovor pod „Drugo” je predugačak (najviše 200 znakova).'; continue; }
 
+    const required = q.required && (!lenient || q.type === 'email');
     switch (q.type) {
       case 'email': {
-        if (raw === undefined || raw === null || raw === '') { if (q.required) errors[q.id] = REQUIRED; break; }
+        if (raw === undefined || raw === null || raw === '') { if (required) errors[q.id] = REQUIRED; break; }
         if (typeof raw !== 'string') { errors[q.id] = 'Neispravan odgovor.'; break; }
         const v = raw.trim().toLowerCase();
         if (v.length > 254 || !EMAIL_RE.test(v)) { errors[q.id] = 'Unesite ispravnu email adresu.'; break; }
@@ -279,7 +295,7 @@ export function validateSubmission(body: unknown, form: FormDefinition = FORM): 
       case 'textarea': {
         if (raw !== undefined && raw !== null && typeof raw !== 'string') { errors[q.id] = 'Neispravan odgovor.'; break; }
         const v = typeof raw === 'string' ? cleanText(raw, q.type === 'textarea') : '';
-        if (!v) { if (q.required) errors[q.id] = REQUIRED; break; }
+        if (!v) { if (required) errors[q.id] = REQUIRED; break; }
         const max = q.maxLength ?? (q.type === 'textarea' ? 4000 : 200);
         if (chars(v) > max) { errors[q.id] = `Odgovor je predugačak (najviše ${max} znakova).`; break; }
         const stored = q.groupBy ? normalizeGroup(v) : v;
@@ -290,30 +306,41 @@ export function validateSubmission(body: unknown, form: FormDefinition = FORM): 
       case 'select': {
         if (raw !== undefined && raw !== null && typeof raw !== 'string') { errors[q.id] = 'Neispravan odgovor.'; break; }
         const v = typeof raw === 'string' ? raw : '';
-        if (!v) { if (q.required) errors[q.id] = REQUIRED; break; }
+        if (!v) { if (required) errors[q.id] = REQUIRED; break; }
         if (v === OTHER_LABEL && q.allowOther) {
           if (!otherText) { errors[q.id] = 'Upišite odgovor pod „Drugo”.'; break; }
           out.push({ questionId: q.id, value: otherText, isOther: true });
         } else if ((q.options ?? []).includes(v)) {
           out.push({ questionId: q.id, value: v, isOther: false });
+        } else if (lenient && v !== OTHER_LABEL) {
+          const t = cleanText(v, false);
+          if (!t || chars(t) > 200) { errors[q.id] = 'Neispravan odgovor.'; break; }
+          out.push({ questionId: q.id, value: t, isOther: true });
         } else { errors[q.id] = 'Izaberite jednu od ponuđenih opcija.'; break; }
         break;
       }
       case 'checkbox': {
-        if (raw === undefined || raw === null) { if (q.required) errors[q.id] = REQUIRED; break; }
+        if (raw === undefined || raw === null) { if (required) errors[q.id] = REQUIRED; break; }
         if (!Array.isArray(raw) || raw.some((x) => typeof x !== 'string')) { errors[q.id] = 'Neispravan odgovor.'; break; }
         const picked = [...new Set(raw as string[])];
-        if (picked.length === 0) { if (q.required) errors[q.id] = REQUIRED; break; }
+        if (picked.length === 0) { if (required) errors[q.id] = REQUIRED; break; }
         const opts = q.options ?? [];
-        if (picked.some((x) => !opts.includes(x) && !(x === OTHER_LABEL && q.allowOther))) { errors[q.id] = 'Izaberite od ponuđenih opcija.'; break; }
-        if (q.maxChoices && picked.length > q.maxChoices) { errors[q.id] = `Izaberite najviše ${q.maxChoices}.`; break; }
+        const isKnown = (x: string) => opts.includes(x) || (x === OTHER_LABEL && q.allowOther);
+        // Choices an older page offered and this version does not: kept as text in lenient mode.
+        const dropped = lenient ? picked.filter((x) => !isKnown(x) && x !== OTHER_LABEL) : [];
+        if (picked.some((x) => !isKnown(x) && !dropped.includes(x))) { errors[q.id] = 'Izaberite od ponuđenih opcija.'; break; }
+        const limit = lenient ? 20 : q.maxChoices;
+        if (limit && picked.length > limit) { errors[q.id] = `Izaberite najviše ${limit}.`; break; }
         if (picked.includes(OTHER_LABEL) && !otherText) { errors[q.id] = 'Upišite odgovor pod „Drugo”.'; break; }
+        const droppedText = dropped.map((x) => cleanText(x, false));
+        if (droppedText.some((t) => !t || chars(t) > 200)) { errors[q.id] = 'Neispravan odgovor.'; break; }
         for (const x of opts) if (picked.includes(x)) out.push({ questionId: q.id, value: x, isOther: false });
         if (picked.includes(OTHER_LABEL)) out.push({ questionId: q.id, value: otherText, isOther: true });
+        for (const t of droppedText) out.push({ questionId: q.id, value: t, isOther: true });
         break;
       }
       case 'scale': {
-        if (raw === undefined || raw === null || raw === '') { if (q.required) errors[q.id] = REQUIRED; break; }
+        if (raw === undefined || raw === null || raw === '') { if (required) errors[q.id] = REQUIRED; break; }
         const n = typeof raw === 'number' ? raw : typeof raw === 'string' && /^-?[0-9]{1,3}$/.test(raw) ? Number(raw) : NaN;
         if (!Number.isInteger(n) || n < (q.min ?? 1) || n > (q.max ?? 5)) { errors[q.id] = 'Izaberite vrednost na skali.'; break; }
         out.push({ questionId: q.id, value: String(n), isOther: false });

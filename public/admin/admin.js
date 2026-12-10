@@ -166,15 +166,12 @@
     // Review: include in / exclude from the country's collective answer.
     var note = h('input', { type: 'text', className: 'input', id: 'rv-note', maxlength: 2000, placeholder: 'Beleška (vidljiva samo administratorima)' });
     note.value = r.admin_note || '';
-    var grp = h('input', { type: 'text', className: 'input', id: 'rv-group', maxlength: 80, 'aria-label': 'Država (grupa)' });
-    grp.value = r.group_key;
     function save(status) {
-      api('/admin/api/responses/' + r.id + '/review', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: status, note: note.value, group: grp.value }) })
+      api('/admin/api/responses/' + r.id + '/review', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: status, note: note.value }) })
         .then(function () { flash('Sačuvano.'); return load(); }).catch(function (e) { flash(e.message); });
     }
     var rev = h('div', { className: 'review' }, [
       h('p', { className: 'muted', text: 'Status: ' + STATUS[r.status] + (r.reviewed_by ? ' · ' + r.reviewed_by + ', ' + fmt(r.reviewed_at) : '') }),
-      h('div', { className: 'row', hidden: true }, [grp]),
       h('div', { className: 'row' }, [note]),
       h('div', { className: 'row' }, [
         h('button', { type: 'button', className: 'button button-small button-secondary' + (r.status === 'included' ? ' on' : ''), text: 'Uključi u zajednički odgovor', onclick: function () { save('included'); } }),
@@ -207,7 +204,14 @@
     }).catch(function (e) { flash(e.message); });
   }
   document.getElementById('export').addEventListener('click', function () { download(); });
-  document.getElementById('c-export').addEventListener('click', function () { download(document.getElementById('c-group').value); });
+  // The collective answer's own export: no emails, notes, ids or times; only the responses in it.
+  document.getElementById('c-export').addEventListener('click', function () {
+    var url = '/admin/api/collective.csv' + (document.getElementById('c-new').checked ? '?new=1' : '');
+    api(url).then(function (r) { return r.blob(); }).then(function (b) {
+      var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'zajednicki-odgovor-uae.csv'; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+    }).catch(function (e) { flash(e.message); });
+  });
 
   // ---- collective answer per country
   function collectiveRows() {

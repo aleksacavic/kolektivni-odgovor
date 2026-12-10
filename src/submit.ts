@@ -39,8 +39,8 @@ export async function handleSubmit(req: Request, env: Env): Promise<Response> {
   }
 
   // Every answer must be registered: a page opened before the questions changed is still accepted
-  // (validateSubmission keeps answers to questions that have since been removed), and the version
-  // the page showed is stored with the response.
+  // (validateSubmission validates a known older version leniently and keeps answers to questions
+  // that have since been removed), and the version the page showed is stored with the response.
   const sentVersion =
     typeof body === 'object' && body !== null && typeof (body as Record<string, unknown>).formVersion === 'string'
       ? String((body as Record<string, unknown>).formVersion).slice(0, 40)
@@ -57,30 +57,22 @@ export async function handleSubmit(req: Request, env: Env): Promise<Response> {
   const now = new Date().toISOString();
   const answersJson = JSON.stringify(Object.fromEntries(groupAnswers(v.answers)));
   try {
-    // One response row and its answers in one batch: either all are stored or none.
-    const first = await env.DB.prepare(
-      `INSERT INTO responses (created_at, form_version, email, group_key, answers_json, consent_at, status)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?1, 'new') RETURNING id`,
-    )
-      .bind(now, sentVersion === FORM.version ? FORM.version : `${sentVersion}→${FORM.version}`, v.email, v.group, answersJson)
-      .first<{ id: number }>();
-    if (!first) throw new Error('no id');
-    const stmts = v.answers.map((a) =>
-      env.DB.prepare(`INSERT INTO answers (response_id, question_id, value, is_other) VALUES (?1, ?2, ?3, ?4)`).bind(
-        first.id,
-        a.questionId,
-        a.value,
-        a.isOther ? 1 : 0,
+    // The response row and all its answer rows in ONE batch. A D1 batch is a single transaction:
+    // either every row is stored or none is. The answers refer to the response just inserted as
+    // (SELECT MAX(id) FROM responses): ids only grow (AUTOINCREMENT) and the transaction runs alone,
+    // so that is this response's id.
+    await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO responses (created_at, form_version, email, group_key, answers_json, consent_at, status)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?1, 'new')`,
+      ).bind(now, sentVersion === FORM.version ? FORM.version : `${sentVersion}→${FORM.version}`, v.email, v.group, answersJson),
+      ...v.answers.map((a) =>
+        env.DB.prepare(
+          `INSERT INTO answers (response_id, question_id, value, is_other)
+           VALUES ((SELECT MAX(id) FROM responses), ?1, ?2, ?3)`,
+        ).bind(a.questionId, a.value, a.isOther ? 1 : 0),
       ),
-    );
-    if (stmts.length) {
-      try {
-        await env.DB.batch(stmts);
-      } catch (e) {
-        await env.DB.prepare(`DELETE FROM responses WHERE id = ?1`).bind(first.id).run();
-        throw e;
-      }
-    }
+    ]);
   } catch (e) {
     // The kind of failure only, never the submitted values.
     console.error('submit: database error', e instanceof Error ? e.name : 'unknown');

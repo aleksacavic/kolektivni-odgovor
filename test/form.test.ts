@@ -96,3 +96,32 @@ test('CSV cells are quoted and formula-safe', () => {
   assert.equal(csvCell(['a', 'b']), `"a; b"`);
 });
 
+
+test('a page from a known older version is accepted even without a now-required answer', () => {
+  const old = valid({ formVersion: '2026-12-10.2' });
+  delete (old.answers as Record<string, unknown>).komentar;
+  (old.answers as Record<string, unknown>).kanali = 'Opcija koje više nema';
+  (old.answers as Record<string, unknown>).oblasti = [FORM.sections[1]!.questions[0]!.options![0], 'Stara oblast'];
+  delete (old as Record<string, unknown>).other;
+  const r = validateSubmission(old);
+  assert.equal(r.ok, true);
+  if (!r.ok) return;
+  assert.ok(r.answers.some((a) => a.questionId === 'kanali' && a.value === 'Opcija koje više nema' && a.isOther));
+  assert.ok(r.answers.some((a) => a.questionId === 'oblasti' && a.value === 'Stara oblast' && a.isOther));
+  assert.ok(!r.answers.some((a) => a.questionId === 'komentar'));
+});
+
+test('older-version leniency still needs the email, consent and Turnstile, and unknown versions are strict', () => {
+  const old = valid({ formVersion: '2026-12-10.2', consent: false });
+  delete (old.answers as Record<string, unknown>).email;
+  const r = validateSubmission(old);
+  assert.equal(r.ok, false);
+  if (r.ok) return;
+  assert.ok(r.errors.email && r.errors.consent);
+  for (const formVersion of ['1999-01-01.1', 'anything', undefined]) {
+    const x = valid({ formVersion });
+    delete (x.answers as Record<string, unknown>).komentar;
+    const s = validateSubmission(x);
+    assert.equal(s.ok, false, String(formVersion));
+  }
+});
