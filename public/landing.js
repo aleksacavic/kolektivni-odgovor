@@ -4,9 +4,9 @@
   // "Anketa ukratko": only how many people have filled in the survey.
   function filledLabel(n) {
     var m10 = n % 10, m100 = n % 100;
-    if (m10 === 1 && m100 !== 11) return 'je do sada popunio/la anketu';
-    if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return 'su do sada popunila anketu';
-    return 'je do sada popunilo anketu';
+    if (m10 === 1 && m100 !== 11) return 'je do sada odgovorio/la';
+    if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return 'su do sada odgovorila';
+    return 'je do sada odgovorilo';
   }
   function membersGen(n) { // "od 321 člana", "od 300 članova"
     var m10 = n % 10, m100 = n % 100;
@@ -22,7 +22,7 @@
       document.getElementById('donut-pct').textContent = m ? pct + '%' : String(n);
       document.getElementById('donut-val').setAttribute('stroke-dasharray', (m ? Math.min(327, n / m * 327) : 0).toFixed(1) + ' 327');
       document.getElementById('donut-val').style.opacity = n > 0 ? '1' : '0';
-      document.getElementById('glance-donut').setAttribute('aria-label', m ? n + ' od ' + m + ' ' + membersGen(m) + ' grupe (' + pct + '%) popunilo je anketu' : n + ' popunjenih anketa');
+      document.getElementById('glance-donut').setAttribute('aria-label', m ? n + ' od ' + m + ' ' + membersGen(m) + ' grupe (' + pct + '%) do sada je odgovorilo' : n + ' odgovora do sada');
       document.getElementById('glance-members').textContent = m ? 'Broj članova grupe: ' + m : '';
       document.getElementById('glance').hidden = false;
     }).catch(function () { /* the count is optional */ });

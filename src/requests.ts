@@ -46,18 +46,17 @@ export async function handleNonAdmin(req: Request, env: Env, email: string, path
     }
     const now = new Date().toISOString();
     // One request per email; a rejected request stays rejected. At most MAX_PENDING_REQUESTS wait.
-    const [ins] = await env.DB.batch([
-      env.DB.prepare(
-        `INSERT INTO access_requests (email, requested_at, note, status)
-           SELECT ?1, ?2, ?3, 'pending'
-            WHERE NOT EXISTS (SELECT 1 FROM access_requests WHERE email = ?1)
-              AND (SELECT COUNT(*) FROM access_requests WHERE status = 'pending') < ?4`,
-      ).bind(email, now, note, MAX_PENDING_REQUESTS),
-      env.DB.prepare(
-        `INSERT INTO audit_log (at, actor, action, target_id, detail) SELECT ?1, ?2, 'admin', NULL, 'zahtev za pristup' WHERE changes() > 0`,
-      ).bind(now, email),
-    ]);
-    if (!ins?.meta.changes) {
+    // The request itself is the record (access_requests): the person is not an administrator, so
+    // their email is never written to the audit log.
+    const ins = await env.DB.prepare(
+      `INSERT INTO access_requests (email, requested_at, note, status)
+         SELECT ?1, ?2, ?3, 'pending'
+          WHERE NOT EXISTS (SELECT 1 FROM access_requests WHERE email = ?1)
+            AND (SELECT COUNT(*) FROM access_requests WHERE status = 'pending') < ?4`,
+    )
+      .bind(email, now, note, MAX_PENDING_REQUESTS)
+      .run();
+    if (!ins.meta.changes) {
       const exists = await env.DB.prepare(`SELECT 1 FROM access_requests WHERE email = ?1`).bind(email).first();
       return exists
         ? json({ ok: true }, 200, 'admin')
@@ -105,11 +104,13 @@ export async function decideRequest(env: Env, actor: string, email: string, appr
       ? json({ error: `Najviše ${maxAdmins} dodatih administratora.` }, 409, 'admin')
       : json({ error: 'Nije pronađeno.' }, 404, 'admin');
   }
+  // A rejected applicant is not an administrator: the audit line has a fixed detail, without their
+  // email; who was rejected stays only in access_requests (decided_by, decided_at).
   const [upd] = await env.DB.batch([
     env.DB.prepare(`UPDATE access_requests SET status = 'rejected', decided_at = ?2, decided_by = ?3 WHERE email = ?1 AND status = 'pending'`).bind(email, now, actor),
     env.DB.prepare(
-      `INSERT INTO audit_log (at, actor, action, target_id, detail) SELECT ?1, ?2, 'admin', NULL, 'odbijen zahtev: ' || ?3 WHERE changes() > 0`,
-    ).bind(now, actor, email),
+      `INSERT INTO audit_log (at, actor, action, target_id, detail) SELECT ?1, ?2, 'admin', NULL, 'odbijen zahtev za pristup' WHERE changes() > 0`,
+    ).bind(now, actor),
   ]);
   if (!upd?.meta.changes) return json({ error: 'Nije pronađeno.' }, 404, 'admin');
   return json({ ok: true }, 200, 'admin');

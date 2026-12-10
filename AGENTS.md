@@ -51,8 +51,10 @@ keeps it true. Treat any regression as **P0/P1**, never as a nit.
   - The request uses the **verified** email from the JWT, never a typed one. The body may hold only an optional
     `note` of at most 300 characters. CSRF rules apply, one request per email, and at most 100 can be pending.
   - Nobody becomes an admin until an admin approves (`POST /admin/api/admins/requests/approve|reject`, admin
-    and CSRF rules). Approval inserts into `admins` and deletes the request. Rejection keeps it as `rejected`.
-    Each step writes an `admin` audit line.
+    and CSRF rules). Approval inserts into `admins` and deletes the request, with an `admin` audit line naming
+    the new admin. Rejection keeps the request as `rejected`, and its audit line has the fixed detail
+    `odbijen zahtev za pristup`, with no email. A request writes no audit line. An applicant's email is stored
+    only in `access_requests`, never in `audit_log`.
 - Every hostname other than `CANONICAL_HOST` may only redirect, to the fixed host with the same path and query.
   Encoded, doubled or dotted paths must stay refused.
 - Static files are embedded in the Worker (`scripts/build-assets.mjs`, `src/static.ts`). Do not add a Workers
