@@ -1,0 +1,9 @@
+node_modules/
+.wrangler/
+.dev.vars
+.dev.vars.*
+*.log
+.DS_Store
+worker-configuration.d.ts
+!.dev.vars.example
+src/generated/

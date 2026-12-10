@@ -1,0 +1,78 @@
+/* Kolektivni odgovor: public questionnaire. Self-hosted fonts (SIL OFL 1.1, licence in /fonts). */
+@font-face { font-family: 'Figtree'; font-weight: 400; font-style: normal; font-display: swap; src: url('/fonts/Figtree-Regular.woff2') format('woff2'); }
+@font-face { font-family: 'Figtree'; font-weight: 600; font-style: normal; font-display: swap; src: url('/fonts/Figtree-SemiBold.woff2') format('woff2'); }
+@font-face { font-family: 'Figtree'; font-weight: 700; font-style: normal; font-display: swap; src: url('/fonts/Figtree-Bold.woff2') format('woff2'); }
+
+:root {
+  --canvas: #F2F0EB;
+  --surface: #FFFFFF;
+  --ink: #161616;
+  --ink-2: #4A4A46;
+  --line: #E3E0D9;
+  --field: #767676;
+  --accent: #8C1D18;        /* deep red */
+  --accent-ink: #FFFFFF;
+  --accent-soft: #F7E7E5;
+  --info-soft: #E6EEF3;
+  --info: #24506A;
+  --danger: #A12B1E;
+  --success: #2C6227;
+  --radius: 16px;
+  --font: 'Figtree', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --canvas: #121416; --surface: #1C1F22; --ink: #ECEAE6; --ink-2: #B3B0AA; --line: #33373B; --field: #8A8F94;
+    --accent: #E0645A; --accent-ink: #1A0D0C; --accent-soft: #3A2220; --info-soft: #1E2A33; --info: #9CC3DB; --danger: #F08070; --success: #8FCB86;
+  }
+}
+* { box-sizing: border-box; }
+html { color-scheme: light dark; }
+body { margin: 0; background: var(--canvas); color: var(--ink); font: 400 16px/1.55 var(--font); -webkit-text-size-adjust: 100%; }
+.page { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; display: grid; gap: 16px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; }
+.intro { border-top: 8px solid var(--accent); }
+h1 { font-size: clamp(1.6rem, 4vw, 2.1rem); line-height: 1.2; margin: 0 0 16px; font-weight: 700; }
+h2 { font-size: 1.25rem; margin: 0 0 8px; font-weight: 700; }
+p { margin: 0 0 12px; }
+a { color: var(--accent); }
+.callout { background: var(--info-soft); color: var(--ink); border-left: 4px solid var(--info); border-radius: 10px; padding: 14px 16px; margin: 0 0 12px; }
+.callout p:last-child { margin: 0; }
+.deadline { text-decoration: underline; }
+.privacy { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 12px; }
+.privacy summary { cursor: pointer; font-weight: 600; }
+.privacy ul { padding-left: 20px; margin: 8px 0 0; }
+.privacy li { margin-bottom: 6px; }
+.legend { color: var(--danger); font-size: .9rem; margin: 0; }
+#sections { display: grid; gap: 16px; }
+#survey { display: grid; gap: 16px; }
+#survey[hidden] { display: none; }
+.section h2 { padding-bottom: 8px; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+.question { padding: 16px 0; border-bottom: 1px solid var(--line); }
+.question:last-child { border-bottom: 0; padding-bottom: 0; }
+.question.has-error .q-label { color: var(--danger); }
+.q-label { display: block; font-weight: 600; margin: 0 0 6px; }
+.req { color: var(--danger); }
+.help { color: var(--ink-2); font-size: .92rem; margin: 0 0 8px; }
+input[type=text], input[type=email], input[type=search], textarea, select {
+  width: 100%; font: inherit; color: inherit; background: transparent; border: 1px solid var(--field); border-radius: 10px; padding: 10px 12px;
+}
+textarea { resize: vertical; min-height: 120px; }
+input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-visible, summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.options { display: grid; gap: 6px; }
+.check { display: flex; gap: 10px; align-items: flex-start; padding: 6px 4px; cursor: pointer; flex-wrap: wrap; }
+.check input[type=radio], .check input[type=checkbox] { width: 20px; height: 20px; margin: 2px 0 0; flex: none; accent-color: var(--accent); }
+.check > span { flex: 1; min-width: 0; }
+.check input:disabled + span { opacity: .5; }
+.check .other { flex: 1 1 100%; margin-left: 30px; width: calc(100% - 30px); }
+.scale { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.scale-pt { display: grid; justify-items: center; gap: 4px; }
+.error { color: var(--danger); font-size: .92rem; margin: 6px 0 0; }
+.error[hidden] { display: none; }
+.turnstile-wrap { margin: 16px 0; min-height: 65px; }
+button.primary { font: 600 1rem var(--font); background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 999px; padding: 12px 28px; cursor: pointer; }
+button.primary:disabled { opacity: .6; cursor: progress; }
+.done { border-top: 8px solid var(--success); }
+.notice { font-weight: 600; }
+.foot { text-align: center; color: var(--ink-2); font-size: .85rem; }
+[hidden] { display: none !important; }

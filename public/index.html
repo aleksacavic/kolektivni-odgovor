@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="sr-Latn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vaš glas iz dijaspore: Kako treba da izgleda nova Kancelarija za dijasporu?</title>
+  <meta name="description" content="Individualna anketa za dijasporu u UAE. Administratori portala spajaju pojedinačne odgovore u jedan zajednički odgovor za UAE.">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&amp;onload=onTurnstileLoad" defer></script>
+</head>
+<body>
+  <main class="page">
+    <header class="card intro">
+      <h1>Vaš glas iz dijaspore: Kako treba da izgleda nova Kancelarija za dijasporu?</h1>
+      <p>U procesu smo formiranja nove <strong>Kancelarije za dijasporu</strong> i želimo da je od prvog dana gradimo na osnovu stvarnih potreba naših ljudi u inostranstvu, a ne na osnovu pretpostavki.</p>
+      <div class="callout">
+        <p><strong>Ova anketa je za naše ljude koji žive u Ujedinjenim Arapskim Emiratima (UAE).</strong></p>
+        <p><strong>Popunjavate je individualno – svako za sebe.</strong> Ne morate unapred da se usaglašavate sa drugima.</p>
+        <p>Administratori ovog portala povezuju sve pojedinačne odgovore i od njih sastavljaju <strong>jedan zajednički (kolektivni) odgovor za UAE</strong>, koji zatim prosleđuju dalje, kako je i predviđeno originalnom anketom (jedan zajednički odgovor po državi). Tako i vaš lični glas ulazi u zajednički odgovor dijaspore u UAE.</p>
+      </div>
+      <p>Vaši predlozi direktno će oblikovati prioritete, usluge i način rada buduće Kancelarije. Hvala vam na doprinosu!</p>
+      <p class="deadline"><strong>Formu možete popuniti do 20.12.2026.</strong></p>
+      <p><em>Studenti ponovo pobeđuju!</em></p>
+
+      <details class="privacy" id="privacy">
+        <summary>Obaveštenje o privatnosti i zaštiti podataka</summary>
+        <p>Popunjavanjem i slanjem forme potvrđujete da ste upoznati sa sledećim:</p>
+        <ul>
+          <li><strong>Ko prikuplja podatke:</strong> administratori portala „Kolektivni odgovor”. Zajednički odgovor za UAE prosleđuje se GG <em>Studenti ponovo pobeđuju</em> (kontakt: studentiublokadidijaspora@gmail.com).</li>
+          <li><strong>Svrha:</strong> spajanje pojedinačnih odgovora u zajednički odgovor za UAE i analiza potreba, stavova i predloga dijaspore radi oblikovanja prioriteta i budućih aktivnosti Kancelarije za dijasporu.</li>
+          <li><strong>Koje podatke prikupljamo:</strong> e-mail adresu, emirat u kome živite i vaše odgovore/predloge. IP adresa se ne čuva.</li>
+          <li><strong>Šta se prosleđuje dalje:</strong> samo objedinjeni odgovor za UAE (zbir izbora i sažetak predloga), bez vaše e-mail adrese.</li>
+          <li><strong>Čuvanje podataka:</strong> podaci se čuvaju u bazi na Cloudflare platformi, dostupni samo administratorima portala uz prijavu, i neće biti deljeni sa trećim licima niti korišćeni u druge svrhe.</li>
+          <li><strong>Vaša prava:</strong> u svakom trenutku možete zatražiti uvid, ispravku ili brisanje svojih podataka slanjem zahteva na studentiublokadidijaspora@gmail.com.</li>
+        </ul>
+      </details>
+    </header>
+
+    <p class="card notice" id="closed" hidden>Rok za popunjavanje ankete je istekao. Hvala svima koji su učestvovali!</p>
+    <p class="card notice" id="load-error" hidden>Upitnik trenutno ne može da se učita. Osvežite stranicu za nekoliko trenutaka.</p>
+
+    <form id="survey" novalidate hidden>
+      <p class="legend"><span class="req">*</span> obavezno pitanje</p>
+      <div id="sections"></div>
+
+      <section class="card">
+        <label class="check">
+          <input type="checkbox" id="consent" name="consent">
+          <span>Pročitao/la sam <a href="#privacy" id="privacy-link">obaveštenje o privatnosti</a> i saglasan/na sam sa obradom mojih odgovora u navedene svrhe. <span class="req">*</span></span>
+        </label>
+        <p class="error" id="consent-error" hidden></p>
+        <div class="turnstile-wrap">
+          <div id="turnstile" data-sitekey=""></div>
+          <p class="error" id="turnstileToken-error" hidden></p>
+        </div>
+        <p class="error" id="form-error" role="alert" hidden></p>
+        <button type="submit" id="submit" class="primary">Pošalji odgovor</button>
+      </section>
+    </form>
+
+    <section class="card done" id="done" hidden tabindex="-1">
+      <h2>Hvala! Vaš odgovor je primljen.</h2>
+      <p>Administratori portala će ga uključiti u zajednički odgovor za UAE.</p>
+    </section>
+
+    <footer class="foot">Pojedinačni odgovori · zajednički glas dijaspore</footer>
+  </main>
+</body>
+</html>

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="sr-Latn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Panel vlasnika · Kolektivni odgovor</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/admin/admin.css">
+  <script src="/admin/admin.js" defer></script>
+</head>
+<body class="admin">
+  <header class="bar">
+    <strong>Panel vlasnika</strong>
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-tab="responses" aria-selected="true">Odgovori</button>
+      <button role="tab" data-tab="countries" aria-selected="false">Zajednički odgovor (UAE)</button>
+      <button role="tab" data-tab="stats" aria-selected="false">Statistika</button>
+      <button role="tab" data-tab="audit" aria-selected="false">Aktivnost</button>
+    </nav>
+    <span class="me" id="me"></span>
+  </header>
+
+  <main class="wrap">
+    <p class="flash" id="flash" role="status" hidden></p>
+
+    <section data-panel="responses">
+      <div class="toolbar">
+        <input type="search" id="q" placeholder="Pretraga (emirat, email, tekst odgovora)…" aria-label="Pretraga">
+        <select id="f-group" aria-label="Država"><option value="">Sve države</option></select>
+        <select id="f-status" aria-label="Status">
+          <option value="">Svi statusi</option>
+          <option value="new">Novi</option>
+          <option value="included">Uključeni</option>
+          <option value="excluded">Isključeni</option>
+        </select>
+        <button id="reload" class="ghost">Osveži</button>
+        <button id="export" class="ghost">Izvoz CSV (sve)</button>
+      </div>
+      <p class="muted" id="count"></p>
+      <div class="split">
+        <ul class="list" id="list" aria-label="Odgovori"></ul>
+        <article class="detail card" id="detail"><p class="muted">Izaberite odgovor sa liste da vidite sve odgovore te osobe.</p></article>
+      </div>
+    </section>
+
+    <section data-panel="countries" hidden>
+      <div class="toolbar">
+        <select id="c-group" aria-label="Država"></select>
+        <label class="inline"><input type="checkbox" id="c-new" checked> uključi i nepregledane (status „Novi”)</label>
+        <button id="c-copy" class="ghost">Kopiraj kao tekst</button>
+        <button id="c-export" class="ghost">Izvoz CSV (ova država)</button>
+      </div>
+      <p class="muted">Svi pojedinačni odgovori spojeni u jedan zajednički odgovor za UAE. Isključeni odgovori se ne računaju. Email adrese nisu deo zajedničkog odgovora.</p>
+      <article class="card" id="collective"></article>
+    </section>
+
+    <section data-panel="stats" hidden>
+      <p class="muted">Zbirni pregled. Ovde će kasnije biti i analizator statistike.</p>
+      <article class="card" id="stats"></article>
+    </section>
+
+    <section data-panel="audit" hidden>
+      <article class="card"><table class="tbl" id="audit"><thead><tr><th>Vreme</th><th>Ko</th><th>Radnja</th><th>ID</th><th>Detalj</th></tr></thead><tbody></tbody></table></article>
+    </section>
+  </main>
+</body>
+</html>
