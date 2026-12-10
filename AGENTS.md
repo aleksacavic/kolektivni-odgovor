@@ -1,0 +1,89 @@
+# AGENTS.md: review rules for this repository
+
+This repository is **Kolektivni odgovor**, a public questionnaire for the Serbian diaspora in the UAE about the
+new Diaspora Office. Each person answers individually. The portal's admins combine the answers into one collective
+answer for the UAE. It is a Cloudflare Worker (`src/`) with static pages (`public/`, embedded at build time) and a
+D1 database (`migrations/`). The Worker serves `kolektivni-odgovor.pages.dev` through a thin Pages front
+(`pages-front/_worker.js`, a service binding). It stores respondents' emails and free-text answers, collected with
+their consent. **Security and privacy come first, then everything else.**
+
+## Review guidelines
+
+When you review a pull request here, check every item below and say explicitly, for each one, whether the change
+keeps it true. Treat any regression as **P0/P1**, never as a nit.
+
+### 1. Personal data must not leak
+- The public pages (`/`, `/anketa`) and the public API (`/api/form`, `/api/overview`, `/api/submit`) must never
+  return, display or hint at stored answers. `/api/overview` returns only the total number of responses and the
+  fixed group-members count (`GROUP_MEMBERS`, 321). No answer content and no breakdown (owner decision
+  2026-12-10: "just show how many people populated").
+- A valid submission always gets the same success answer.
+- Error responses must not echo submitted values, unexpected keys, stack traces or database errors.
+- Logs (`console.*`) must never contain emails, answers, IP addresses, tokens or request bodies. They may contain
+  only fixed reason codes and error *names*.
+- The audit log (`audit_log`) holds the admin's email, the action, the response id and a fixed detail. It never
+  holds a respondent's email or answers.
+- No analytics. No third-party scripts, styles, fonts or images, except Cloudflare Turnstile
+  (`https://challenges.cloudflare.com`) on the form page. The fonts are self-hosted in `public/fonts/`.
+
+### 2. Admin access (Cloudflare Access email OTP + JWT)
+- Cloudflare Access (one-time PIN only) protects `/admin` and `/admin/*`. In `src/index.ts`, every path whose
+  lower-cased form starts with `/admin` must pass `verifyAccessJwt` before anything else runs. That covers
+  pages, static files **and** `/admin/api/*`. No admin data or action may be reachable by any other path.
+- `src/access.ts` must pin the algorithm to RS256 and check the signature against
+  `<team>/cdn-cgi/access/certs`. `iss` must equal the team domain, `aud` must contain `ACCESS_AUD`, `exp`/`nbf`
+  must be checked, and `email` must be present and in the exact-match `ADMIN_EMAILS` allow-list (a secret). It
+  must fail closed when any setting is missing.
+- Every hostname other than `CANONICAL_HOST` may only redirect, to the fixed host with the same path and query.
+  Encoded, doubled or dotted paths must stay refused.
+- Static files are embedded in the Worker (`scripts/build-assets.mjs`, `src/static.ts`). Do not add a Workers
+  Static Assets layer. `preview_urls` stays `false`.
+
+### 3. Injection and XSS
+- SQL: parameterised `prepare(...).bind(...)` only. Placeholders built from a fixed allow-list (as in `/stats`)
+  are acceptable; user text in SQL is not.
+- Pages: no inline scripts and no `on*=` handlers (the CSP forbids them). Data goes into the DOM through
+  `textContent`/DOM APIs, never `innerHTML` with data.
+- CSV export: every cell goes through `csvCell` (quoted, formula-prefixed).
+
+### 4. CSRF on admin actions
+- State-changing admin endpoints (`POST /admin/api/responses/{id}/review`, `DELETE /admin/api/responses/{id}`)
+  require a same-origin `Origin` **and** the `X-Admin-Action: 1` header. The CSV export requires the header too.
+  No CORS headers are ever sent. GET endpoints change nothing beyond writing an audit line.
+
+### 5. Validation and capture
+- All input is validated on the server (`validateSubmission` in `src/form.ts`). Unexpected top-level fields are
+  refused, the body must be JSON and at most 64 KB, and validation runs before Turnstile.
+- Every question is required except `usaglasavanje` (how the answer was gathered) and `prilog` (link to an
+  attachment). This is the owners' decision of 2026-12-10. Checkbox questions allow at most `maxChoices`.
+- The country is fixed: `group_key` is always `Ujedinjeni Arapski Emirati (UAE)`.
+- **Every valid answer must be stored** ("all answers HAVE to be registered", owner decision 2026-12-10). A form
+  sent with an older `formVersion` is accepted, not refused. Answers to unknown or old questions are kept as
+  text. The response row and its `answers` rows are written together, and a half-written response is removed.
+- Consent: the checkbox is required and unticked by default. `consent_at` is recorded.
+
+### 6. Abuse
+- `/api/submit` keeps Turnstile (server-side `siteverify`, with hostname and action `submit` checked), the per-IP
+  rate limit (`SUBMIT_LIMITER`), the same-origin check and the deadline (`isClosed`).
+
+### 7. Headers and secrets
+- Every response carries the CSP (`default-src 'none'`, no `unsafe-inline`/`unsafe-eval`,
+  `frame-ancestors 'none'`), HSTS, `nosniff`, `Referrer-Policy: no-referrer` and `X-Frame-Options: DENY`. Admin
+  and API responses carry `Cache-Control: no-store`.
+- No secrets in the repository. `TURNSTILE_SECRET_KEY` and `ADMIN_EMAILS` come from `wrangler secret`, and
+  `.dev.vars` is git-ignored. Flag any token, key or list of admin emails committed to the repo.
+
+### 8. Dependencies
+- Runtime dependencies stay at zero. Dev dependencies are pinned exactly.
+
+### Wording
+The page text is in Serbian (Latin script). Check that it stays accurate against what the code does: who sees the
+data, that admins combine the individual answers into one collective answer for the UAE, how to ask for deletion,
+and the deadline (20.12.2026).
+
+## Checks to run
+```
+npm ci
+npm test
+npm run typecheck
+```
