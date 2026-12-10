@@ -245,6 +245,28 @@
     }));
   }
 
+  // Collapsible questions (Zajednički, Statistika, Predlog): a click on the header folds the block
+  // down to its title and the answer count. The choice is kept while the page is open.
+  var COLLAPSED = {};
+  function qHead(key, title, subNodes, extra) {
+    var btn = h('button', { type: 'button', className: 'q-toggle', 'aria-expanded': COLLAPSED[key] ? 'false' : 'true' }, [
+      h('span', { className: 'q-chev', 'aria-hidden': 'true' }),
+      h('span', { className: 'q-titles' }, [h('span', { className: 'q-title', text: title }), h('span', { className: 'q-sub' }, subNodes)]),
+    ]);
+    var head = h('div', { className: 'q-head' }, [h('h3', { className: 'q-h' }, [btn]), extra || null]);
+    head.addEventListener('click', function (e) {
+      if (e.target.closest('.ai-actions')) return; // the action buttons do their own thing
+      COLLAPSED[key] = !COLLAPSED[key];
+      head.parentNode.classList.toggle('is-collapsed', COLLAPSED[key]);
+      btn.setAttribute('aria-expanded', COLLAPSED[key] ? 'false' : 'true');
+    });
+    return head;
+  }
+  function qBlock(tag, className, key, head, body) {
+    return h(tag, { className: className + ' q-block' + (COLLAPSED[key] ? ' is-collapsed' : ''), 'data-key': key }, [head].concat(body));
+  }
+  function answeredText(n, base) { return 'Odgovorilo ' + n + ' od ' + base + (base ? ' (' + Math.round(n / base * 100) + '%)' : ''); }
+
   function renderCollective() {
     var box = document.getElementById('collective'), rows = collectiveRows(), g = document.getElementById('c-group').value;
     clear(box);
@@ -253,13 +275,12 @@
     box.appendChild(h('h2', { text: 'Zajednički odgovor: ' + g }));
     box.appendChild(h('p', { className: 'muted', text: 'Zasnovano na ' + rows.length + ' pojedinačnih odgovora.' }));
     aggregate(rows).forEach(function (a) {
-      box.appendChild(h('h3', { text: a.q.label }));
+      var body;
       if (a.q.type === 'text' || a.q.type === 'textarea') {
-        if (!a.texts.length) { box.appendChild(h('p', { className: 'muted', text: 'bez odgovora' })); return; }
-        box.appendChild(h('ol', { className: 'texts' }, a.texts.map(function (t) { return h('li', { text: t }); })));
-      } else {
-        box.appendChild(bars(a.counts, rows.length));
-      }
+        body = a.texts.length ? h('ol', { className: 'texts' }, a.texts.map(function (t) { return h('li', { text: t }); })) : h('p', { className: 'muted', text: 'bez odgovora' });
+      } else body = bars(a.counts, rows.length);
+      var key = 'c:' + a.q.id;
+      box.appendChild(qBlock('section', 'coll-q', key, qHead(key, a.q.label, [answeredText(a.answered, rows.length)]), [body]));
     });
   }
 
@@ -322,11 +343,9 @@
     ]));
     if (!n) { box.appendChild(h('p', { className: 'muted', text: 'Nema odgovora u ovom izboru.' })); return; }
     QUESTIONS.forEach(function (q, idx) {
-      var card = h('article', { className: 'card q-stat' });
-      card.appendChild(h('p', { className: 'label-role', text: 'Pitanje ' + (idx + 1) + (q.required ? '' : ' · opciono') }));
-      card.appendChild(h('h2', { text: q.label }));
       var answered = rows.filter(function (r) { return answerList(r.answers[q.id]).length > 0; });
-      card.appendChild(h('p', { className: 'small muted q-meta', text: 'Odgovorilo ' + answered.length + ' od ' + n + ' (' + Math.round(answered.length / n * 100) + '%)' }));
+      var key = 's:' + q.id;
+      var card = qBlock('article', 'card q-stat', key, qHead(key, (idx + 1) + '. ' + q.label, [answeredText(answered.length, n) + (q.required ? '' : ' · opciono')]), []);
       if (q.type === 'email') {
         var uniq = {}; answered.forEach(function (r) { uniq[r.email] = 1; });
         card.appendChild(h('p', { text: Object.keys(uniq).length + ' različitih email adresa; ' + (answered.length - Object.keys(uniq).length) + ' ponovljenih.' }));
@@ -455,12 +474,13 @@
   function aiFilters() { return { status: document.getElementById('ai-status').value, emirat: document.getElementById('ai-emirat').value }; }
   function aiKey(f) { return f.status + '|' + f.emirat; }
   function aiQuestions() { return QUESTIONS.filter(function (q) { return questionKind(q) === 'ai'; }); }
-  function aiCount() {
+  function aiCount() { return aiRows().length; }
+  function aiRows() {
     var f = aiFilters();
     return ROWS.filter(function (r) {
       var okStatus = f.status === 'included' ? r.status === 'included' : (r.status === 'included' || r.status === 'new');
       return okStatus && (!f.emirat || answerList(r.answers.emirat).indexOf(f.emirat) >= 0);
-    }).length;
+    });
   }
   function fillAiEmirat() {
     var sel = document.getElementById('ai-emirat'); if (sel.options.length > 1) return;
@@ -548,10 +568,12 @@
         body.push(p ? h('p', { className: 'ai-output', text: p.output }) : h('p', { className: 'muted small', text: busy ? 'AI piše predlog…' : 'Još nema AI predloga za ovaj izbor odgovora.' }));
         if (p) body.push(h('p', { className: 'caption muted', text: 'AI predlog od ' + fmt(p.at) + ' · ' + p.responses + ' odgovora · pokrenuo/la ' + p.actor }));
       }
-      return h('article', { className: 'card ai-card', 'data-q': q.id }, [
-        h('span', { className: 'kind kind-' + kind, text: KIND_LABEL[kind] }),
-        h('div', { className: 'ai-card-head' }, [h('p', { className: 'ai-q', text: num + '. ' + q.label }), h('div', { className: 'ai-actions' }, actions)]),
-      ].concat(body));
+      var inSel = aiRows(), ans = inSel.filter(function (r) { return answerList(r.answers[q.id]).length > 0; }).length;
+      var key = 'p:' + q.id, card = qBlock('article', 'card ai-card', key, qHead(key, num + '. ' + q.label, [
+        h('span', { className: 'kind kind-' + kind, text: KIND_LABEL[kind] }), answeredText(ans, inSel.length),
+      ], h('div', { className: 'ai-actions' }, actions)), body);
+      card.setAttribute('data-q', q.id);
+      return card;
   }
   function renderAi() {
     var box = document.getElementById('ai-list'), frag = document.createDocumentFragment();

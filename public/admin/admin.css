@@ -212,3 +212,26 @@ table.data td.num { font-variant-numeric: tabular-nums; }
   width: max-content; max-width: min(560px, calc(100% - 32px)); box-shadow: 0 6px 24px var(--shadow-strong);
 }
 @media (max-width: 720px) { #flash { bottom: calc(80px + env(safe-area-inset-bottom)); } }
+
+/* Collapsible questions: the header (title + answer count) folds the block. */
+.q-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 12px; cursor: pointer; }
+.q-h { flex: 1 1 280px; margin: 0; font: inherit; }
+.q-toggle {
+  display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 0; margin: 0; border: 0; background: none;
+  color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.q-toggle:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 4px; border-radius: 6px; }
+.q-chev {
+  flex: none; width: 8px; height: 8px; margin: 7px 2px 0; border-right: 2px solid var(--ink-2); border-bottom: 2px solid var(--ink-2);
+  transform: rotate(45deg); transition: transform .15s ease;
+}
+.is-collapsed .q-chev { transform: rotate(-45deg); }
+.q-titles { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.q-title { font-size: 16px; font-weight: 600; line-height: 1.4; }
+.q-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 13px; font-weight: 400; color: var(--muted); }
+.q-sub .kind { margin: 0; }
+.q-block > .q-head + * { margin-top: var(--space-4); }
+.is-collapsed > :not(.q-head), .is-collapsed .ai-actions { display: none !important; }
+.coll-q { padding: var(--space-4) 0; border-top: 1px solid var(--line); }
+.coll-q:first-of-type { margin-top: var(--space-4); }
+@media (prefers-reduced-motion: reduce) { .q-chev { transition: none; } }
