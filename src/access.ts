@@ -14,7 +14,9 @@ export interface AccessConfig {
   now?: () => number; // seconds since epoch, for tests
 }
 
-export type AccessResult = { ok: true; email: string } | { ok: false; reason: string };
+// On 'not-allowed' the token is fully valid, so `email` is the person's verified address: it is used
+// only to let them ask for access (src/requests.ts), never to show them any data.
+export type AccessResult = { ok: true; email: string } | { ok: false; reason: string; email?: string };
 
 interface Jwk {
   kid: string;
@@ -118,7 +120,7 @@ export async function verifyAccessJwt(token: string | null, cfg: AccessConfig): 
   // Service tokens carry no email; only people are allowed here.
   if (typeof payload.email !== 'string') return { ok: false, reason: 'no-email' };
   const email = payload.email.trim().toLowerCase();
-  if (!cfg.allowedEmails.has(email)) return { ok: false, reason: 'not-allowed' };
+  if (!cfg.allowedEmails.has(email)) return { ok: false, reason: 'not-allowed', email };
   return { ok: true, email };
 }
 

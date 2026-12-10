@@ -1,0 +1,108 @@
+// "Zatraži pristup": a person who signed in with the Cloudflare Access one-time PIN but is not an
+// administrator may ask for access. The email is the verified one from the Access JWT, never typed
+// into a form, so nobody can ask in someone else's name. An administrator must approve the request
+// (src/admins.ts); until then the person sees only this request page and gets no data.
+import type { Env } from './env.ts';
+import { isSameOrigin, json, readBodyLimited, text, withSecurityHeaders } from './http.ts';
+import { serveStatic } from './static.ts';
+
+export const MAX_PENDING_REQUESTS = 100;
+
+function audit(env: Env, at: string, actor: string, detail: string): D1PreparedStatement {
+  return env.DB.prepare(`INSERT INTO audit_log (at, actor, action, target_id, detail) VALUES (?1, ?2, 'admin', NULL, ?3)`).bind(at, actor, detail);
+}
+
+// Only these paths are open to a signed-in person who is not an administrator.
+export async function handleNonAdmin(req: Request, env: Env, email: string, path: string): Promise<Response> {
+  const p = path.toLowerCase();
+  if ((p === '/admin' || p === '/admin/') && (req.method === 'GET' || req.method === 'HEAD')) {
+    if (p === '/admin') return withSecurityHeaders(new Response(null, { status: 308, headers: { Location: '/admin/' } }), 'admin');
+    const u = new URL(req.url);
+    u.pathname = '/admin/pristup';
+    return withSecurityHeaders(serveStatic(new Request(u.toString(), { method: req.method })), 'admin');
+  }
+  if (p === '/admin/pristup.js' && req.method === 'GET') return withSecurityHeaders(serveStatic(req), 'admin');
+
+  if (p === '/admin/api/request') {
+    if (req.method === 'GET') {
+      const row = await env.DB.prepare(`SELECT requested_at, status FROM access_requests WHERE email = ?1`).bind(email).first();
+      return json({ email, request: row ?? null }, 200, 'admin');
+    }
+    if (req.method !== 'POST') return json({ error: 'Metoda nije dozvoljena.' }, 405, 'admin');
+    if (!isSameOrigin(req) || req.headers.get('X-Admin-Action') !== '1') return json({ error: 'Zabranjeno.' }, 403, 'admin');
+    const raw = await readBodyLimited(req, 2 * 1024).catch(() => null);
+    let body: unknown = null;
+    try {
+      body = raw === null ? null : JSON.parse(raw);
+    } catch {
+      body = null;
+    }
+    if (typeof body !== 'object' || body === null || Array.isArray(body)) return json({ error: 'Neispravan zahtev.' }, 400, 'admin');
+    const b = body as Record<string, unknown>;
+    if (Object.keys(b).some((k) => k !== 'note')) return json({ error: 'Neispravan zahtev.' }, 400, 'admin');
+    let note: string | null = null;
+    if (b.note !== undefined && b.note !== null) {
+      if (typeof b.note !== 'string') return json({ error: 'Neispravan zahtev.' }, 400, 'admin');
+      // eslint-disable-next-line no-control-regex
+      const t = b.note.normalize('NFC').replace(/[\u0000-\u001F\u007F‪-‮⁦-⁩]/g, ' ').replace(/\s+/g, ' ').trim();
+      if ([...t].length > 300) return json({ error: 'Poruka je predugačka (najviše 300 znakova).' }, 400, 'admin');
+      note = t || null;
+    }
+    const now = new Date().toISOString();
+    // One request per email; a rejected request stays rejected. At most MAX_PENDING_REQUESTS wait.
+    const [ins] = await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO access_requests (email, requested_at, note, status)
+           SELECT ?1, ?2, ?3, 'pending'
+            WHERE NOT EXISTS (SELECT 1 FROM access_requests WHERE email = ?1)
+              AND (SELECT COUNT(*) FROM access_requests WHERE status = 'pending') < ?4`,
+      ).bind(email, now, note, MAX_PENDING_REQUESTS),
+      env.DB.prepare(
+        `INSERT INTO audit_log (at, actor, action, target_id, detail) SELECT ?1, ?2, 'admin', NULL, 'zahtev za pristup' WHERE changes() > 0`,
+      ).bind(now, email),
+    ]);
+    if (!ins?.meta.changes) {
+      const exists = await env.DB.prepare(`SELECT 1 FROM access_requests WHERE email = ?1`).bind(email).first();
+      return exists
+        ? json({ ok: true }, 200, 'admin')
+        : json({ error: 'Trenutno ima previše zahteva na čekanju. Pokušajte kasnije.' }, 429, 'admin');
+    }
+    return json({ ok: true }, 200, 'admin');
+  }
+
+  if (p.startsWith('/admin/api/')) return json({ error: 'Zabranjeno.' }, 403, 'admin');
+  return text('Pristup nije dozvoljen. Otvorite /admin/ da zatražite pristup.', 403, 'admin');
+}
+
+// Administrators' side: list, approve, reject. Called from src/admins.ts (admin rules already checked).
+export async function listRequests(env: Env): Promise<unknown[]> {
+  const { results } = await env.DB.prepare(
+    `SELECT email, requested_at, note, status, decided_at, decided_by FROM access_requests ORDER BY status, requested_at DESC LIMIT 200`,
+  ).all();
+  return results ?? [];
+}
+
+export async function decideRequest(env: Env, actor: string, email: string, approve: boolean, maxAdmins: number): Promise<Response> {
+  const now = new Date().toISOString();
+  const pending = await env.DB.prepare(`SELECT 1 FROM access_requests WHERE email = ?1 AND status = 'pending'`).bind(email).first();
+  if (!pending) return json({ error: 'Nije pronađeno.' }, 404, 'admin');
+  if (approve) {
+    const count = await env.DB.prepare(`SELECT COUNT(*) AS n FROM admins`).first<{ n: number }>();
+    if ((count?.n ?? 0) >= maxAdmins) return json({ error: `Najviše ${maxAdmins} dodatih administratora.` }, 409, 'admin');
+    await env.DB.batch([
+      env.DB.prepare(`INSERT OR IGNORE INTO admins (email, added_at, added_by) VALUES (?1, ?2, ?3)`).bind(email, now, actor),
+      env.DB.prepare(`DELETE FROM access_requests WHERE email = ?1`).bind(email),
+      audit(env, now, actor, 'odobren zahtev: ' + email),
+    ]);
+  } else {
+    await env.DB.batch([
+      env.DB.prepare(`UPDATE access_requests SET status = 'rejected', decided_at = ?2, decided_by = ?3 WHERE email = ?1 AND status = 'pending'`).bind(email, now, actor),
+      audit(env, now, actor, 'odbijen zahtev: ' + email),
+    ]);
+  }
+  return json({ ok: true }, 200, 'admin');
+}
+
+export function forgetRequest(env: Env, email: string): D1PreparedStatement {
+  return env.DB.prepare(`DELETE FROM access_requests WHERE email = ?1`).bind(email);
+}

@@ -4,6 +4,7 @@
 import { verifyAccessJwt } from './access.ts';
 import { handleAdminApi } from './admin.ts';
 import { allowedAdminEmails } from './admins.ts';
+import { handleNonAdmin } from './requests.ts';
 import type { Env } from './env.ts';
 import { isClosed, publicForm } from './form.ts';
 import { json, text, withSecurityHeaders } from './http.ts';
@@ -46,6 +47,16 @@ export default {
         aud: env.ACCESS_AUD,
         allowedEmails: token ? await allowedAdminEmails(env) : new Set<string>(),
       });
+      if (!auth.ok && auth.reason === 'not-allowed' && auth.email) {
+        // Signed in (email proven by the one-time PIN) but not an administrator: only the
+        // "request access" page and its two API calls. An administrator must approve the request.
+        try {
+          return await handleNonAdmin(req, env, auth.email, path);
+        } catch (e) {
+          console.error('admin: request error', e instanceof Error ? e.name : 'unknown');
+          return json({ error: 'Došlo je do greške. Pokušajte ponovo.' }, 500, 'admin');
+        }
+      }
       if (!auth.ok) {
         console.warn('admin: access denied', auth.reason);
         return text('Pristup nije dozvoljen: ova email adresa nije na listi administratora. Forbidden.', 403, 'admin');

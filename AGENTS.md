@@ -43,6 +43,16 @@ keeps it true. Treat any regression as **P0/P1**, never as a nit.
   one key. The email goes through `normalizeAdminEmail` (an exact address: no wildcards, no lists). There are at
   most `MAX_ADDED_ADMINS` added admins. The founders cannot be removed from the panel, and an admin cannot remove
   themselves. The change and its `admin` audit line are written in one batch.
+- Requesting access (owner request 2026-12-10: "you can request access but an admin has to approve it"). Access
+  lets any email sign in with a one-time PIN.
+  - A signed-in person who is not on the allow-list gets only the request page (`/admin/` serves
+    `pristup.html`), `/admin/pristup.js` and `GET`/`POST /admin/api/request` (`handleNonAdmin` in
+    `src/requests.ts`). Every other `/admin` path returns 403.
+  - The request uses the **verified** email from the JWT, never a typed one. The body may hold only an optional
+    `note` of at most 300 characters. CSRF rules apply, one request per email, and at most 100 can be pending.
+  - Nobody becomes an admin until an admin approves (`POST /admin/api/admins/requests/approve|reject`, admin
+    and CSRF rules). Approval inserts into `admins` and deletes the request. Rejection keeps it as `rejected`.
+    Each step writes an `admin` audit line.
 - Every hostname other than `CANONICAL_HOST` may only redirect, to the fixed host with the same path and query.
   Encoded, doubled or dotted paths must stay refused.
 - Static files are embedded in the Worker (`scripts/build-assets.mjs`, `src/static.ts`). Do not add a Workers

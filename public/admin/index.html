@@ -33,7 +33,7 @@
       <button type="button" class="main-tab" role="tab" data-tab="countries" aria-selected="false">Zajednički odgovor (UAE)</button>
       <button type="button" class="main-tab" role="tab" data-tab="stats" aria-selected="false">Statistika</button>
       <button type="button" class="main-tab" role="tab" data-tab="audit" aria-selected="false">Aktivnost</button>
-      <button type="button" class="main-tab" role="tab" data-tab="admins" aria-selected="false">Administratori</button>
+      <button type="button" class="main-tab" role="tab" data-tab="admins" aria-selected="false">Administratori <span class="tab-badge" id="badge-req" hidden>0</span></button>
     </div>
 
     <div id="flash" class="notice notice-success" role="status" hidden></div>
@@ -120,6 +120,11 @@
     </section>
     <section data-panel="admins" hidden>
       <div class="admin-head"><div><p class="label-role">Pristup panelu</p><h1 class="title-lg">Administratori</h1></div></div>
+      <article class="card admins-card" id="requests-card" hidden>
+        <h2 class="title">Zahtevi za pristup</h2>
+        <p class="caption muted">Svako se može prijaviti na /admin svojim emailom i zatražiti pristup, ali pristup dobija tek kada ga neki administrator odobri. Email adresa je potvrđena jednokratnim kodom.</p>
+        <ul class="admin-list" id="request-list"></ul>
+      </article>
       <article class="card admins-card">
         <form id="admin-add" class="admin-add" novalidate>
           <label class="q-label" for="admin-email">Dodajte administratora</label>

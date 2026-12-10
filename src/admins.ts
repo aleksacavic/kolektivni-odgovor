@@ -4,6 +4,7 @@
 import { parseAllowedEmails } from './access.ts';
 import type { Env } from './env.ts';
 import { isSameOrigin, json, readBodyLimited } from './http.ts';
+import { decideRequest, forgetRequest, listRequests } from './requests.ts';
 
 export const MAX_ADDED_ADMINS = 50;
 const ADMIN_EMAIL_RE = /^[a-z0-9.!#$%&'+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
@@ -57,7 +58,7 @@ export async function handleAdmins(req: Request, env: Env, actor: string, path: 
   if (path === '/admin/api/admins') {
     if (req.method === 'GET') {
       const { results } = await env.DB.prepare(`SELECT email, added_at, added_by FROM admins ORDER BY added_at`).all();
-      return json({ founders: [...founders].sort(), added: results ?? [], max: MAX_ADDED_ADMINS }, 200, 'admin');
+      return json({ founders: [...founders].sort(), added: results ?? [], requests: await listRequests(env), max: MAX_ADDED_ADMINS }, 200, 'admin');
     }
     if (req.method !== 'POST') return json({ error: 'Metoda nije dozvoljena.' }, 405, 'admin');
     if (!csrfOk(req)) return json({ error: 'Zabranjeno.' }, 403, 'admin');
@@ -79,6 +80,7 @@ export async function handleAdmins(req: Request, env: Env, actor: string, path: 
         `INSERT INTO audit_log (at, actor, action, target_id, detail)
            SELECT ?1, ?2, 'admin', NULL, 'dodat: ' || ?3 WHERE changes() > 0`,
       ).bind(now, actor, email),
+      forgetRequest(env, email), // a pending or rejected request for this address is settled
     ]);
     if (!ins?.meta.changes) {
       const exists = await env.DB.prepare(`SELECT 1 FROM admins WHERE email = ?1`).bind(email).first();
@@ -87,6 +89,15 @@ export async function handleAdmins(req: Request, env: Env, actor: string, path: 
         : json({ error: `Najviše ${MAX_ADDED_ADMINS} dodatih administratora.` }, 409, 'admin');
     }
     return json({ ok: true }, 200, 'admin');
+  }
+
+  // Requests for access ("Zatraži pristup"): an administrator approves or rejects them.
+  if (path === '/admin/api/admins/requests/approve' || path === '/admin/api/admins/requests/reject') {
+    if (req.method !== 'POST') return json({ error: 'Metoda nije dozvoljena.' }, 405, 'admin');
+    if (!csrfOk(req)) return json({ error: 'Zabranjeno.' }, 403, 'admin');
+    const email = await readEmail(req);
+    if (email === 'bad' || email === null) return json({ error: 'Neispravan zahtev.' }, 400, 'admin');
+    return decideRequest(env, actor, email, path.endsWith('/approve'), MAX_ADDED_ADMINS);
   }
 
   if (path === '/admin/api/admins/remove') {

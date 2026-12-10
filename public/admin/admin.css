@@ -133,3 +133,7 @@ table.data td.num { font-variant-numeric: tabular-nums; }
 .admin-list .admin-email { font-weight: 600; word-break: break-all; }
 .admin-list .button { margin-left: auto; }
 .admin-list .tag { margin: 0; }
+.admins-card + .admins-card { margin-top: 16px; }
+.admin-list .request-note { flex-basis: 100%; font-style: italic; color: var(--muted); }
+.admin-list .request-actions { margin-left: auto; display: flex; gap: 8px; }
+.admin-list .request-actions .button { margin-left: 0; }

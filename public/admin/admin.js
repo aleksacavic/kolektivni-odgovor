@@ -367,8 +367,33 @@
 
   // ---- administrators
   var ME = '';
+  function decide(email, approve) {
+    if (!approve && !confirm('Odbiti zahtev za ' + email + '?')) return;
+    api('/admin/api/admins/requests/' + (approve ? 'approve' : 'reject'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: email }) })
+      .then(function () { flash((approve ? 'Odobren pristup: ' : 'Odbijen zahtev: ') + email); loadAdmins(); }).catch(function (e) { flash(e.message); });
+  }
+  function renderRequests(list) {
+    var pending = list.filter(function (r) { return r.status === 'pending'; });
+    var badge = document.getElementById('badge-req'); badge.textContent = String(pending.length); badge.hidden = pending.length === 0;
+    var card = document.getElementById('requests-card'), ul = document.getElementById('request-list'); clear(ul);
+    card.hidden = list.length === 0;
+    list.forEach(function (r) {
+      var isPending = r.status === 'pending';
+      ul.appendChild(h('li', null, [
+        h('span', { className: 'admin-email', text: r.email }),
+        h('span', { className: 'tag', text: isPending ? 'čeka odobrenje' : 'odbijen' }),
+        h('span', { className: 'small muted', text: isPending ? fmt(r.requested_at) : (r.decided_by + ', ' + fmt(r.decided_at)) }),
+        r.note ? h('span', { className: 'request-note', text: '„' + r.note + '”' }) : null,
+        isPending ? h('span', { className: 'request-actions' }, [
+          h('button', { type: 'button', className: 'button button-small', text: 'Odobri', onclick: function () { decide(r.email, true); } }),
+          h('button', { type: 'button', className: 'button button-small button-danger-outline', text: 'Odbij', onclick: function () { decide(r.email, false); } }),
+        ]) : null,
+      ]));
+    });
+  }
   function loadAdmins() {
     api('/admin/api/admins').then(function (d) {
+      renderRequests(d.requests || []);
       var ul = document.getElementById('admin-list'); clear(ul);
       d.founders.forEach(function (e) {
         ul.appendChild(h('li', null, [h('span', { className: 'admin-email', text: e }), h('span', { className: 'tag', text: 'osnovni' }), e === ME ? h('span', { className: 'small muted', text: '(vi)' }) : null]));
@@ -400,6 +425,7 @@
     document.getElementById('me').textContent = res[0].email;
     FORM = res[1].form;
     QUESTIONS = []; FORM.sections.forEach(function (s) { s.questions.forEach(function (q) { QUESTIONS.push(q); }); });
+    loadAdmins();
     return load();
   }).catch(function (e) { flash(e.message); });
 })();
