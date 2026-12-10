@@ -42,6 +42,7 @@
       if (tab === 'countries') renderCollective();
       if (tab === 'stats') renderStats();
       if (tab === 'audit') loadAudit();
+      if (tab === 'admins') loadAdmins();
     });
   });
 
@@ -360,8 +361,38 @@
     }).catch(function (e) { flash(e.message); });
   }
 
+  // ---- administrators
+  var ME = '';
+  function loadAdmins() {
+    api('/admin/api/admins').then(function (d) {
+      var ul = document.getElementById('admin-list'); clear(ul);
+      d.founders.forEach(function (e) {
+        ul.appendChild(h('li', null, [h('span', { className: 'admin-email', text: e }), h('span', { className: 'tag', text: 'osnovni' }), e === ME ? h('span', { className: 'small muted', text: '(vi)' }) : null]));
+      });
+      d.added.forEach(function (a) {
+        ul.appendChild(h('li', null, [
+          h('span', { className: 'admin-email', text: a.email }),
+          h('span', { className: 'small muted', text: 'dodao/la ' + a.added_by + ', ' + fmt(a.added_at) }),
+          a.email === ME ? h('span', { className: 'small muted', text: '(vi)' }) : h('button', { type: 'button', className: 'button button-small button-danger-outline', text: 'Ukloni', onclick: function () {
+            if (!confirm('Ukloniti ' + a.email + ' iz administratora?')) return;
+            api('/admin/api/admins/remove', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: a.email }) })
+              .then(function () { flash('Uklonjen: ' + a.email); loadAdmins(); }).catch(function (e) { flash(e.message); });
+          } }),
+        ]));
+      });
+    }).catch(function (e) { flash(e.message); });
+  }
+  document.getElementById('admin-add').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var input = document.getElementById('admin-email'), email = input.value.trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { flash('Unesite ispravnu email adresu.'); input.focus(); return; }
+    api('/admin/api/admins', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: email }) })
+      .then(function () { input.value = ''; flash('Dodat administrator: ' + email); loadAdmins(); }).catch(function (e) { flash(e.message); });
+  });
+
   // ---- start
   Promise.all([api('/admin/api/me'), api('/admin/api/form')]).then(function (res) {
+    ME = res[0].email;
     document.getElementById('me').textContent = res[0].email;
     FORM = res[1].form;
     QUESTIONS = []; FORM.sections.forEach(function (s) { s.questions.forEach(function (q) { QUESTIONS.push(q); }); });

@@ -2,6 +2,7 @@
 // allow-list before any of this runs; `actor` is the verified email.
 import type { Env } from './env.ts';
 import { allQuestions, FORM, normalizeGroup } from './form.ts';
+import { handleAdmins } from './admins.ts';
 import { csvCell } from './csv.ts';
 import { isSameOrigin, json, readBodyLimited, securityHeaders } from './http.ts';
 
@@ -43,6 +44,10 @@ export async function handleAdminApi(req: Request, env: Env, actor: string, path
 
   if (path === '/admin/api/me' && req.method === 'GET') {
     return json({ email: actor }, 200, 'admin');
+  }
+
+  if (path === '/admin/api/admins' || path.startsWith('/admin/api/admins/')) {
+    return handleAdmins(req, env, actor, path);
   }
 
   if (path === '/admin/api/form' && req.method === 'GET') {

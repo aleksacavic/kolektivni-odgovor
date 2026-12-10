@@ -123,3 +123,13 @@ table.data td.num { font-variant-numeric: tabular-nums; }
 .q-stat summary { cursor: pointer; font-weight: 600; font-size: 13.5px; }
 .q-stat .texts { margin-top: var(--space-3); }
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-2); margin-bottom: var(--space-4); }
+
+/* Administrators */
+.admins-card { max-width: 720px; }
+.admin-add-row { display: flex; gap: 8px; margin: 6px 0; }
+.admin-add-row .input { flex: 1; min-width: 0; }
+.admin-list { list-style: none; margin: 18px 0 0; padding: 0; border-top: 1px solid var(--line); }
+.admin-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.admin-list .admin-email { font-weight: 600; word-break: break-all; }
+.admin-list .button { margin-left: auto; }
+.admin-list .tag { margin: 0; }

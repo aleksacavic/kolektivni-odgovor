@@ -33,6 +33,7 @@
       <button type="button" class="main-tab" role="tab" data-tab="countries" aria-selected="false">Zajednički odgovor (UAE)</button>
       <button type="button" class="main-tab" role="tab" data-tab="stats" aria-selected="false">Statistika</button>
       <button type="button" class="main-tab" role="tab" data-tab="audit" aria-selected="false">Aktivnost</button>
+      <button type="button" class="main-tab" role="tab" data-tab="admins" aria-selected="false">Administratori</button>
     </div>
 
     <div id="flash" class="notice notice-success" role="status" hidden></div>
@@ -116,6 +117,20 @@
     <section data-panel="audit" hidden>
       <div class="admin-head"><div><p class="label-role">Dnevnik</p><h1 class="title-lg">Aktivnost administratora</h1></div></div>
       <div class="table-wrap"><table class="data" id="audit"><thead><tr><th>Vreme</th><th>Ko</th><th>Radnja</th><th>ID</th><th>Detalj</th></tr></thead><tbody></tbody></table></div>
+    </section>
+    <section data-panel="admins" hidden>
+      <div class="admin-head"><div><p class="label-role">Pristup panelu</p><h1 class="title-lg">Administratori</h1></div></div>
+      <article class="card admins-card">
+        <form id="admin-add" class="admin-add" novalidate>
+          <label class="q-label" for="admin-email">Dodajte administratora</label>
+          <div class="admin-add-row">
+            <input type="email" class="input" id="admin-email" autocomplete="off" spellcheck="false" maxlength="254" placeholder="ime@primer.com" required>
+            <button type="submit" class="button button-small">Dodaj</button>
+          </div>
+          <p class="caption muted">Osoba se prijavljuje na /admin svojom email adresom i jednokratnim kodom koji stiže na taj email. Svaki administrator vidi sve odgovore i može dodavati i uklanjati druge administratore.</p>
+        </form>
+        <ul class="admin-list" id="admin-list"></ul>
+      </article>
     </section>
   </main>
 </body>

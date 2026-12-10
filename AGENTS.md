@@ -22,18 +22,27 @@ keeps it true. Treat any regression as **P0/P1**, never as a nit.
 - Logs (`console.*`) must never contain emails, answers, IP addresses, tokens or request bodies. They may contain
   only fixed reason codes and error *names*.
 - The audit log (`audit_log`) holds the admin's email, the action, the response id and a fixed detail. It never
-  holds a respondent's email or answers.
+  holds a respondent's email or answers. The one exception is an `admin` line, whose detail names the
+  *administrator* added or removed (`dodat: …` / `uklonjen: …`).
 - No analytics. No third-party scripts, styles, fonts or images, except Cloudflare Turnstile
   (`https://challenges.cloudflare.com`) on the form page. The fonts are self-hosted in `public/fonts/`.
 
 ### 2. Admin access (Cloudflare Access email OTP + JWT)
-- Cloudflare Access (one-time PIN only) protects `/admin` and `/admin/*`. In `src/index.ts`, every path whose
+- Cloudflare Access (one-time PIN only) protects `/admin` and `/admin/*`. Access proves that the person owns the
+  email; it does not decide who is an admin. In `src/index.ts`, every path whose
   lower-cased form starts with `/admin` must pass `verifyAccessJwt` before anything else runs. That covers
   pages, static files **and** `/admin/api/*`. No admin data or action may be reachable by any other path.
 - `src/access.ts` must pin the algorithm to RS256 and check the signature against
   `<team>/cdn-cgi/access/certs`. `iss` must equal the team domain, `aud` must contain `ACCESS_AUD`, `exp`/`nbf`
-  must be checked, and `email` must be present and in the exact-match `ADMIN_EMAILS` allow-list (a secret). It
-  must fail closed when any setting is missing.
+  must be checked, and `email` must be present and in the exact-match allow-list. It must fail closed when any
+  setting is missing.
+- The allow-list (`allowedAdminEmails` in `src/admins.ts`) is the founding admins in the `ADMIN_EMAILS` secret
+  plus the `admins` table. If the table cannot be read, only the founders get in. Any admin may add or remove
+  admins in the panel (owner request 2026-12-10). The rules: `POST /admin/api/admins {email}` and
+  `POST /admin/api/admins/remove {email}` use the CSRF rules below and accept JSON of at most 2 KB with exactly
+  one key. The email goes through `normalizeAdminEmail` (an exact address: no wildcards, no lists). There are at
+  most `MAX_ADDED_ADMINS` added admins. The founders cannot be removed from the panel, and an admin cannot remove
+  themselves. The change and its `admin` audit line are written in one batch.
 - Every hostname other than `CANONICAL_HOST` may only redirect, to the fixed host with the same path and query.
   Encoded, doubled or dotted paths must stay refused.
 - Static files are embedded in the Worker (`scripts/build-assets.mjs`, `src/static.ts`). Do not add a Workers
@@ -47,8 +56,8 @@ keeps it true. Treat any regression as **P0/P1**, never as a nit.
 - CSV export: every cell goes through `csvCell` (quoted, formula-prefixed).
 
 ### 4. CSRF on admin actions
-- State-changing admin endpoints (`POST /admin/api/responses/{id}/review`, `DELETE /admin/api/responses/{id}`)
-  require a same-origin `Origin` **and** the `X-Admin-Action: 1` header. The CSV export requires the header too.
+- State-changing admin endpoints (`POST /admin/api/responses/{id}/review`, `DELETE /admin/api/responses/{id}`,
+  `POST /admin/api/admins`, `POST /admin/api/admins/remove`) require a same-origin `Origin` **and** the `X-Admin-Action: 1` header. The CSV export requires the header too.
   No CORS headers are ever sent. GET endpoints change nothing beyond writing an audit line.
 
 ### 5. Validation and capture

@@ -1,8 +1,9 @@
 // Kolektivni odgovor: a public questionnaire (individual answers) and a small owners' panel.
 // The static files are embedded in the Worker (src/static.ts), so every request, including for a
 // static file, runs through this code: the security headers and the Access check cannot be skipped.
-import { parseAllowedEmails, verifyAccessJwt } from './access.ts';
+import { verifyAccessJwt } from './access.ts';
 import { handleAdminApi } from './admin.ts';
+import { allowedAdminEmails } from './admins.ts';
 import type { Env } from './env.ts';
 import { isClosed, publicForm } from './form.ts';
 import { json, text, withSecurityHeaders } from './http.ts';
@@ -36,15 +37,18 @@ export default {
     if (moved) return withSecurityHeaders(moved, headerKindFor(path));
 
     if (isAdminPath(path)) {
-      // Cloudflare Access guards /admin; the Worker checks the Access JWT again on every request.
-      const auth = await verifyAccessJwt(req.headers.get('Cf-Access-Jwt-Assertion'), {
+      // Cloudflare Access (email one-time PIN) guards /admin and proves who the person is; the Worker
+      // checks the Access JWT again on every request and decides who is an administrator: the
+      // ADMIN_EMAILS secret plus the admins added in the panel (src/admins.ts).
+      const token = req.headers.get('Cf-Access-Jwt-Assertion');
+      const auth = await verifyAccessJwt(token, {
         teamDomain: env.ACCESS_TEAM_DOMAIN,
         aud: env.ACCESS_AUD,
-        allowedEmails: parseAllowedEmails(env.ADMIN_EMAILS),
+        allowedEmails: token ? await allowedAdminEmails(env) : new Set<string>(),
       });
       if (!auth.ok) {
         console.warn('admin: access denied', auth.reason);
-        return text('Forbidden.', 403, 'admin');
+        return text('Pristup nije dozvoljen: ova email adresa nije na listi administratora. Forbidden.', 403, 'admin');
       }
       const p = path.toLowerCase();
       if (p.startsWith('/admin/api/')) {

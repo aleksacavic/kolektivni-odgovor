@@ -42,12 +42,14 @@ IP adrese se ne čuvaju; ograničenje broja slanja po IP-u radi preko Workers Ra
 npm ci
 npx wrangler d1 migrations apply kolektivni-odgovor --remote
 npx wrangler secret put TURNSTILE_SECRET_KEY   # tajni ključ Turnstile widgeta "kolektivni-odgovor"
-npx wrangler secret put ADMIN_EMAILS           # tačne adrese, odvojene zarezom (mora da odgovara Access politici)
+npx wrangler secret put ADMIN_EMAILS           # osnovni administratori: tačne adrese, odvojene zarezom
 npx wrangler deploy
 ```
 
 Cloudflare Access aplikacija „kolektivni-odgovor” štiti samo `/admin` i `/admin/*`, prijava emailom
-(one-time PIN). Novog administratora dodajte i u Access politiku i u `ADMIN_EMAILS`.
+(one-time PIN). Access samo potvrđuje da osoba poseduje email; ko je administrator odlučuje Worker:
+osnovni administratori iz `ADMIN_EMAILS` plus oni koje administratori dodaju u panelu
+(kartica „Administratori”, tabela `admins`). Osnovni se ne mogu ukloniti iz panela.
 
 Lokalno: kopirajte `.dev.vars.example` u `.dev.vars`, `npm run db:migrate:local`, `npm run dev`. Testovi: `npm test`.
 
