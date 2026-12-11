@@ -462,7 +462,7 @@
   // ---- AI predlog: a proposed collective answer per question (Workers AI), with filters.
   // Proposals and running requests belong to one filter choice (status|emirat). A result that comes
   // back after the filters changed is never shown under the new choice.
-  var AI = { key: '', proposals: {}, stats: {}, total: 0, links: 0, busy: {}, seq: 0 };
+  var AI = { key: '', proposals: {}, stats: {}, answered: null, total: 0, links: 0, busy: {}, seq: 0, loadedSeq: -1 };
   // Mirrors questionKind in src/recommend.ts: choice questions are counted (no AI), open text goes to the AI.
   var PROFILE_IDS = { emirat: true, usaglasavanje: true };
   function questionKind(q) {
@@ -495,14 +495,15 @@
   function loadAi() {
     fillAiEmirat();
     var f = aiFilters(), key = aiKey(f), seq = ++AI.seq;
-    if (AI.key !== key) { AI.key = key; AI.proposals = {}; AI.stats = {}; renderAi(); }
+    if (AI.key !== key) { AI.key = key; AI.proposals = {}; AI.stats = {}; AI.answered = null; renderAi(); }
     document.getElementById('ai-count').textContent = 'U izboru: ' + aiCount() + ' odgovora.';
     return api('/admin/api/ai?status=' + encodeURIComponent(f.status) + '&emirat=' + encodeURIComponent(f.emirat)).then(function (d) {
       if (seq !== AI.seq || key !== AI.key) return; // a newer load or another filter choice won
       AI.proposals = {}; d.proposals.forEach(function (p) { AI.proposals[p.question_id] = p; });
       AI.stats = {}; d.stats.forEach(function (r) { AI.stats[r.question_id] = r; });
-      AI.total = d.total; AI.links = d.links;
-      setUsage(d); renderAi();
+      AI.total = d.total; AI.links = d.links; AI.answered = d.answered || {};
+      document.getElementById('ai-count').textContent = 'U izboru: ' + d.total + ' odgovora.';
+      AI.loadedSeq = seq; setUsage(d); renderAi();
     }).catch(function (e) { flash(e.message); });
   }
   // f: the filters captured when the run was asked for (not read again later).
@@ -571,9 +572,13 @@
         body.push(p ? h('p', { className: 'ai-output', text: p.output }) : h('p', { className: 'muted small', text: busy ? 'AI piše predlog…' : 'Još nema AI predloga za ovaj izbor odgovora.' }));
         if (p) body.push(h('p', { className: 'caption muted', text: 'AI predlog od ' + fmt(p.at) + ' · ' + p.responses + ' odgovora · pokrenuo/la ' + p.actor }));
       }
-      var inSel = aiRows(), ans = inSel.filter(function (r) { return answerList(r.answers[q.id]).length > 0; }).length;
+      // Text questions use the server's counts (the same as the statistics and the PNG); the list
+      // loaded with the page is only a fallback until they arrive.
+      var inSel = aiRows(), fromServer = AI.answered && Object.prototype.hasOwnProperty.call(AI.answered, q.id);
+      var ans = fromServer ? AI.answered[q.id] : inSel.filter(function (r) { return answerList(r.answers[q.id]).length > 0; }).length;
+      var base = fromServer ? AI.total : inSel.length;
       var key = 'p:' + q.id, card = qBlock('article', 'card ai-card', key, qHead(key, num + '. ' + q.label, [
-        h('span', { className: 'kind kind-' + kind, text: KIND_LABEL[kind] }), answeredText(ans, inSel.length),
+        h('span', { className: 'kind kind-' + kind, text: KIND_LABEL[kind] }), answeredText(ans, base),
       ], h('div', { className: 'ai-actions' }, actions)), body);
       card.setAttribute('data-q', q.id);
       return card;
@@ -668,9 +673,9 @@
     this.font(weight, size); if (this.dry) return; this.ctx.fillStyle = color; this.ctx.textAlign = 'right'; this.ctx.fillText(text, xRight, y + size); this.ctx.textAlign = 'left';
   };
 
-  function paintOptionBars(P, r, x, y, w) {
+  function sortedOptions(r) { return r.options.slice().sort(function (a, b) { return (a.other ? 1 : 0) - (b.other ? 1 : 0) || b.count - a.count; }); }
+  function paintOptionBars(P, r, opts, x, y, w) {
     var picked = {}; r.picks.forEach(function (p) { picked[p] = true; });
-    var opts = r.options.slice().sort(function (a, b) { return (a.other ? 1 : 0) - (b.other ? 1 : 0) || b.count - a.count; });
     opts.forEach(function (o) {
       var isPick = !!picked[o.label], valW = 170;
       var label = (isPick ? '✓ ' : '') + o.label;
@@ -685,10 +690,13 @@
 
   function paintCard(P, item, y) {
     var x = PNG_P + CARD_P, w = PNG_W - 2 * PNG_P - 2 * CARD_P, cy = y + CARD_P;
-    cy = P.text(item.num + '. ' + item.label, x, cy, w, 34, 700, C.ink, 44);
-    cy = P.text(item.tag + '  ·  Odgovorilo ' + item.answered + ' od ' + item.base + (item.base ? ' (' + Math.round(item.answered / item.base * 100) + '%)' : ''), x, cy + 4, w, 26, 400, C.muted, 34);
+    // A continuation (a card too tall for one phone screen goes on over the next page) repeats only the title.
+    cy = P.text(item.num + '. ' + item.label + (item.cont ? ' (nastavak)' : ''), x, cy, w, 34, 700, C.ink, 44);
+    if (!item.cont) cy = P.text(item.tag + '  ·  Odgovorilo ' + item.answered + ' od ' + item.base + (item.base ? ' (' + Math.round(item.answered / item.base * 100) + '%)' : ''), x, cy + 4, w, 26, 400, C.muted, 34);
     cy += 18;
-    if (item.stat) {
+    if (item.stat && item.cont) {
+      cy = paintOptionBars(P, item.stat, item.opts, x, cy, w);
+    } else if (item.stat) {
       var r = item.stat, profile = r.kind === 'profile';
       var boxTop = cy, innerW = w - 48;
       var title = profile ? 'RASPODELA (BEZ ODLUKE)' : 'STATISTIČKA PREPORUKA';
@@ -699,13 +707,14 @@
       var ty = P.text(title, x + 24, boxTop + 20, innerW, 22, 600, profile ? C.muted : C.pick, 30);
       P.text(r.summary, x + 24, ty + 6, innerW, 28, 600, C.ink, 38);
       cy = boxTop + bh + 28;
-      if (r.answered) cy = paintOptionBars(P, r, x, cy, w);
+      if (r.answered) cy = paintOptionBars(P, r, item.opts || sortedOptions(r), x, cy, w);
     } else if (item.text !== undefined) {
       var aTop = cy, aW = w - 48;
       var dP = new Painter(P.ctx, true);
-      var ah = dP.text(item.text, x + 24, dP.text('SAŽETAK ODGOVORA (AI NACRT)', x + 24, aTop + 20, aW, 22, 600, C.ai, 30) + 6, aW, 28, 400, C.ink, 40) - aTop + 20;
+      var aTitle = 'SAŽETAK ODGOVORA (AI NACRT)' + (item.cont ? ' · NASTAVAK' : '');
+      var ah = dP.text(item.text, x + 24, dP.text(aTitle, x + 24, aTop + 20, aW, 22, 600, C.ai, 30) + 6, aW, 28, 400, C.ink, 40) - aTop + 20;
       P.rect(x, aTop, w, ah, 16, C.aiSoft);
-      var t2 = P.text('SAŽETAK ODGOVORA (AI NACRT)', x + 24, aTop + 20, aW, 22, 600, C.ai, 30);
+      var t2 = P.text(aTitle, x + 24, aTop + 20, aW, 22, 600, C.ai, 30);
       P.text(item.text, x + 24, t2 + 6, aW, 28, 400, C.ink, 40);
       cy = aTop + ah + 12;
     }
@@ -713,12 +722,12 @@
   }
 
   function summaryData(f) {
-    var rows = aiRows(), now = new Date();
-    var items = [];
+    var now = new Date(), items = [];
     QUESTIONS.forEach(function (q, idx) {
       var kind = questionKind(q); if (!kind || kind === 'links') return;
-      var answered = rows.filter(function (r) { return answerList(r.answers[q.id]).length > 0; }).length;
-      var it = { num: idx + 1, label: q.label, tag: KIND_LABEL[kind], answered: answered, base: rows.length };
+      // Only server counts, fetched just before (the same request as the statistics).
+      var answered = (AI.answered && AI.answered[q.id]) || 0;
+      var it = { num: idx + 1, label: q.label, tag: KIND_LABEL[kind], answered: answered, base: AI.total };
       if (kind === 'ai') it.text = AI.proposals[q.id] && answered ? AI.proposals[q.id].output : 'Još nema odgovora na ovo pitanje u ovom izboru.';
       else { it.stat = AI.stats[q.id]; if (!it.stat) return; it.answered = it.stat.answered; it.base = it.stat.total; }
       items.push(it);
@@ -764,36 +773,68 @@
     P.text('kolektivni-odgovor.pages.dev · ' + d.stamp, PNG_P, H - FOOT_H + 22, PNG_W - 2 * PNG_P - 200, 22, 400, C.muted, 30);
     P.rightText('strana ' + k + '/' + n, PNG_W - PNG_P, H - FOOT_H + 22, 24, 600, C.ink);
   }
-  function summaryBlocks(d) {
-    var inner = PNG_W - 2 * PNG_P, blocks = [];
-    d.items.forEach(function (item) {
-      blocks.push({ paint: function (P, y) {
+  function cardBlock(item) {
+    var inner = PNG_W - 2 * PNG_P;
+    function part(o) { var c = {}; Object.keys(item).forEach(function (k) { c[k] = item[k]; }); Object.keys(o).forEach(function (k) { c[k] = o[k]; }); return c; }
+    return {
+      paint: function (P, y) {
         var h2 = paintCard(new Painter(P.ctx, true), item, y) - y;
         P.rect(PNG_P, y, inner, h2, 28, C.card); paintCard(P, item, y); return y + h2;
-      } });
-    });
+      },
+      // The largest first part that fits in avail px, and the rest as a continuation; null if not even
+      // one line (or one option) fits. Text splits between lines, statistics between options.
+      split: function (probe, avail) {
+        var units, make;
+        if (item.text !== undefined) {
+          probe.font(400, 28); units = probe.lines(item.text, PNG_W - 2 * PNG_P - 2 * CARD_P - 48);
+          make = function (a, b, cont) { return part({ text: units.slice(a, b).join('\n').replace(/^\n+/, ''), cont: cont }); };
+        } else if (item.stat && item.stat.answered) {
+          units = item.opts || sortedOptions(item.stat);
+          make = function (a, b, cont) { return part({ opts: units.slice(a, b), cont: cont }); };
+        } else return null;
+        var best = 0;
+        for (var k = 1; k < units.length; k++) {
+          if (paintCard(probe, make(0, k, item.cont), 0) <= avail) best = k; else break;
+        }
+        if (!best) return null;
+        return [cardBlock(make(0, best, item.cont)), cardBlock(make(best, units.length, true))];
+      },
+    };
+  }
+  function summaryBlocks(d) {
+    var inner = PNG_W - 2 * PNG_P, blocks = d.items.map(cardBlock);
     blocks.push({ paint: function (P, y) {
       y = P.text('Procenti: udeo onih koji su odgovorili na to pitanje (kod pitanja sa više izbora zbir prelazi 100%). ✓ označava statističku preporuku. Tekstualni delovi su AI sažeci odgovora (nacrt), bez imena i ličnih podataka; pojedinačni odgovori nisu prikazani.', PNG_P, y, inner, 22, 400, C.muted, 32);
       return P.text('Rok za odgovore: ' + d.deadline, PNG_P, y + 6, inner, 22, 600, C.muted, 32);
     } });
     return blocks;
   }
+  // Every page stays exactly 1080x1920: a card that does not fit goes to the next page, and a card
+  // taller than a whole page is split into continuation cards.
+  var MIN_SPLIT = 360; // below this much free space a card is not started, it moves to the next page
   function paginate(d) {
     var probe = new Painter(document.createElement('canvas').getContext('2d'), true);
-    var top1 = headerBig(probe, d) + 32, limit = PAGE_H - FOOT_H - GAP;
-    var pages = [], cur = { items: [], y: top1 };
-    summaryBlocks(d).forEach(function (b) {
-      var h2 = b.paint(probe, 0);
-      if (cur.items.length && cur.y + h2 > limit) { pages.push(cur); cur = { items: [], y: SLIM_H + 32 }; }
-      cur.items.push({ b: b, y: cur.y }); cur.y += h2 + GAP;
-    });
-    pages.push(cur);
+    var top1 = headerBig(probe, d) + 32, bodyTop = SLIM_H + 32, limit = PAGE_H - FOOT_H - GAP;
+    var pages = [], cur = { items: [], y: top1 }, queue = summaryBlocks(d), guard = 0;
+    function place(b, h2) { cur.items.push({ b: b, y: cur.y }); cur.y += h2 + GAP; }
+    function next() { pages.push(cur); cur = { items: [], y: bodyTop }; }
+    while (queue.length && guard++ < 500) {
+      var b = queue.shift(), h2 = b.paint(probe, 0), avail = limit - cur.y;
+      if (h2 <= avail) { place(b, h2); continue; }
+      // Doesn't fit here: move it whole to a fresh page if it fits there, or if little space is left.
+      if (cur.items.length && (h2 <= limit - bodyTop || avail < MIN_SPLIT)) { next(); queue.unshift(b); continue; }
+      var parts = b.split ? b.split(probe, avail) : null;
+      if (parts) { place(parts[0], parts[0].paint(probe, 0)); next(); queue.unshift(parts[1]); continue; }
+      if (cur.items.length) { next(); queue.unshift(b); continue; }
+      place(b, h2); // cannot happen with real data (one line or one option always fits); kept within the page
+    }
+    if (cur.items.length || !pages.length) pages.push(cur);
     return pages;
   }
   function renderPages(d) {
     var pages = paginate(d), n = pages.length;
     return Promise.all(pages.map(function (pg, i) {
-      var H = Math.max(PAGE_H, Math.ceil(pg.y - GAP + GAP + FOOT_H)); // a block taller than a page makes its page taller
+      var H = PAGE_H;
       var canvas = document.createElement('canvas'); canvas.width = PNG_W; canvas.height = H;
       var ctx = canvas.getContext('2d'); ctx.fillStyle = C.bg; ctx.fillRect(0, 0, PNG_W, H);
       var P = new Painter(ctx, false);
@@ -889,29 +930,35 @@
   var PNG_BUSY = false;
   document.getElementById('png-make').addEventListener('click', function () {
     if (PNG_BUSY) return;
-    var f = aiFilters(), key = aiKey(f);
-    if (AI.key !== key || !Object.keys(AI.stats).length) { flash('Sačekajte da se učitaju podaci, pa pokušajte ponovo.'); return; }
-    // AI drafts are reused when they were made from the same number of responses; otherwise redone.
-    // A question nobody answered in this selection gets no AI run (the image says so instead).
-    var rows = aiRows();
-    var need = aiQuestions().filter(function (q) {
-      var p = AI.proposals[q.id], any = rows.some(function (r) { return answerList(r.answers[q.id]).length > 0; });
-      return any && (!p || p.responses !== AI.total);
-    });
-    if (need.length > AI.left) { flash('Za PNG treba ' + need.length + ' novih AI predloga, a danas je preostalo ' + AI.left + '.'); return; }
-    var msg = (need.length ? 'Prvo će se napraviti ' + need.length + ' AI predlog(a) za tekstualna pitanja (troši ' + need.length + ' od preostalih ' + AI.left + ' današnjih). ' : 'Svi AI predlozi su ažurni, novi se ne prave. ')
-      + 'Zatim ćete pregledati AI sažetke, pa se pravi PNG sažetak za izbor „' + statusLabel(f) + '” koji zamenjuje prethodni. Nastaviti?';
-    if (!confirm(msg)) return;
-    PNG_BUSY = true; var btn = this; btn.disabled = true;
-    var i = 0;
-    need.reduce(function (chain, q) {
-      return chain.then(function () {
-        i++;
-        var p = AI.proposals[q.id]; // a run that finished in the meantime (e.g. started by hand) is enough
-        if (AI.key === key && p && p.responses === AI.total && !AI.busy[key + '#' + q.id]) return;
-        pngStatus('AI predlog ' + i + ' od ' + need.length + ': ' + q.short + '…'); return runAi(q, f);
+    var f = aiFilters(), key = aiKey(f), btn = this;
+    PNG_BUSY = true; btn.disabled = true; pngStatus('Učitavam najnovije odgovore…');
+    var need = [], i = 0;
+    // Fresh counts first (new responses may have come in since the tab was opened): the drafts needed
+    // and every number in the image come from this one server answer.
+    var load = loadAi(), mySeq = AI.seq;
+    load.then(function () {
+      if (AI.key !== key || AI.loadedSeq !== mySeq) throw new Error('Podaci nisu učitani; PNG nije napravljen.');
+      // AI drafts are reused when they were made from the same number of responses; otherwise redone.
+      // A question nobody answered in this selection gets no AI run (the image says so instead).
+      need = aiQuestions().filter(function (q) {
+        var p = AI.proposals[q.id];
+        return AI.answered[q.id] > 0 && (!p || p.responses !== AI.total);
       });
-    }, Promise.resolve()).then(function () {
+      if (need.length > AI.left) throw new Error('Za PNG treba ' + need.length + ' novih AI predloga, a danas je preostalo ' + AI.left + '.');
+      var msg = (need.length ? 'Prvo će se napraviti ' + need.length + ' AI predlog(a) za tekstualna pitanja (troši ' + need.length + ' od preostalih ' + AI.left + ' današnjih). ' : 'Svi AI predlozi su ažurni, novi se ne prave. ')
+        + 'Zatim ćete pregledati AI sažetke, pa se pravi PNG sažetak za izbor „' + statusLabel(f) + '” koji zamenjuje prethodni. Nastaviti?';
+      pngStatus('');
+      if (!confirm(msg)) throw new Error('PNG sažetak nije napravljen.');
+    }).then(function () {
+      return need.reduce(function (chain, q) {
+        return chain.then(function () {
+          i++;
+          var p = AI.proposals[q.id]; // a run that finished in the meantime (e.g. started by hand) is enough
+          if (AI.key === key && p && p.responses === AI.total && !AI.busy[key + '#' + q.id]) return;
+          pngStatus('AI predlog ' + i + ' od ' + need.length + ': ' + q.short + '…'); return runAi(q, f);
+        });
+      }, Promise.resolve());
+    }).then(function () {
       // Also wait for any other run still going for this selection (e.g. a "Ponovi" clicked before).
       return Promise.all(Object.keys(AI.busy).filter(function (k) { return k.indexOf(key + '#') === 0; }).map(function (k) { return AI.busy[k]; }));
     }).then(function () {

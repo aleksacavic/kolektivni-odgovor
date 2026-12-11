@@ -119,7 +119,9 @@ export async function handleAi(req: Request, env: Env, actor: string, path: stri
     const sql = filterSql(f);
     const statIds = statQuestions().map((q) => q.id);
     const idPh = statIds.map((_, i) => `?${sql.next + i}`).join(', ');
-    const [saved, cnt, vals, links] = await env.DB.batch<Record<string, unknown>>([
+    const textIds = aiQuestions().map((q) => q.id);
+    const textPh = textIds.map((_, i) => `?${sql.next + i}`).join(', ');
+    const [saved, cnt, vals, links, textCnt] = await env.DB.batch<Record<string, unknown>>([
       env.DB.prepare(
         `SELECT question_id, at, actor, responses, output FROM ai_runs
           WHERE id IN (SELECT MAX(id) FROM ai_runs WHERE filter_key = ?1 AND state = 'done' GROUP BY question_id)`,
@@ -133,12 +135,23 @@ export async function handleAi(req: Request, env: Env, actor: string, path: stri
         `SELECT COUNT(DISTINCT a.response_id) AS n FROM answers a JOIN responses r ON r.id = a.response_id
           WHERE ${sql.where} AND a.question_id = 'prilog' AND a.value <> ''`,
       ).bind(...sql.binds),
+      // How many people answered each text question (counts only, no text), so the page and the PNG
+      // use the same numbers as the statistics.
+      env.DB.prepare(
+        `SELECT a.question_id, COUNT(DISTINCT a.response_id) AS n FROM answers a JOIN responses r ON r.id = a.response_id
+          WHERE ${sql.where} AND a.question_id IN (${textPh}) AND a.value <> '' GROUP BY a.question_id`,
+      ).bind(...sql.binds, ...textIds),
     ]);
+    const answered: Record<string, number> = {};
+    for (const id of textIds) answered[id] = 0;
+    for (const r of (textCnt?.results ?? []) as { question_id: string; n: number }[]) {
+      if (r.question_id in answered) answered[r.question_id] = Number(r.n);
+    }
     const total = Number(cnt?.results?.[0]?.n ?? 0);
     const rows = (vals?.results ?? []) as { response_id: number; question_id: string; value: string; is_other: number }[];
     const stats = statQuestions().map((q) => recommend(q, total, rows.filter((r) => r.question_id === q.id)));
     return json(
-      { proposals: saved?.results ?? [], stats, total, links: Number(links?.results?.[0]?.n ?? 0), usedToday: await usedToday(env), limit: dailyLimit(env) },
+      { proposals: saved?.results ?? [], stats, total, answered, links: Number(links?.results?.[0]?.n ?? 0), usedToday: await usedToday(env), limit: dailyLimit(env) },
       200,
       'admin',
     );

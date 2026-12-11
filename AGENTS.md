@@ -95,10 +95,14 @@ keeps it true. Treat any regression as **P0/P1**, never as a nit.
   The page keeps drafts per filter choice and never shows a late result under other filters. The page warns about the limit, shows today's usage, and asks for
   confirmation before "Ponovi" (redo) and before drafting all questions.
 - "PNG sažetak" (owner requests 2026-12-11): phone-screen pages for sharing progress with the community.
-  - The admin's browser first runs AI drafts for text questions whose draft is missing or was made from a
-    different number of responses (same daily cap, with a confirmation that says how many).
-  - It then draws 1080x1920 PNG pages on a canvas with no third-party code. WhatsApp shrinks taller photos
-    until they are unreadable.
+  - It first reloads the counts from the server (`GET /admin/api/ai` also returns `answered`, how many people
+    answered each text question; counts only). Every number in the image and the choice of drafts come from
+    that one answer, never from the response list loaded with the page.
+  - The admin's browser then runs AI drafts for text questions that have answers and whose draft is missing
+    or was made from a different number of responses (same daily cap, with a confirmation that says how many).
+  - It then draws PNG pages of exactly 1080x1920 on a canvas with no third-party code. A card taller than the
+    space left is split into continuation cards (text between lines, statistics between options). No page
+    is ever taller, because WhatsApp shrinks taller photos until they are unreadable.
   - It also builds a PDF from the same pages (minimal writer, JPEG images) to share as a document at full
     quality.
   - The pages hold only counts, percentages, the statistical recommendations, the AI drafts and the
