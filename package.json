@@ -1,0 +1,19 @@
+{
+  "name": "kolektivni-odgovor",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Javni upitnik (individualni odgovori) sa Turnstile zaštitom i panelom za vlasnika: Cloudflare Worker + D1.",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "node scripts/build-assets.mjs && wrangler types && tsc --noEmit",
+    "test": "node --test --experimental-strip-types test/*.test.ts",
+    "db:migrate:local": "wrangler d1 migrations apply kolektivni-odgovor --local",
+    "db:migrate:remote": "wrangler d1 migrations apply kolektivni-odgovor --remote"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "wrangler": "4.151.2"
+  }
+}

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="sr-Latn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <script src="/theme.js"></script>
+  <meta name="robots" content="noindex, nofollow">
+  <title>Zatražite pristup · Kolektivni odgovor UAE</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/admin/pristup.js" defer></script>
+</head>
+<body>
+  <header class="top-bar">
+    <a class="brand" href="/" title="Nazad na početnu">
+      <span class="brand-dot" aria-hidden="true">UAE</span>
+      <span class="brand-name">Kolektivni odgovor</span>
+    </a>
+    <a class="committee-login" href="/cdn-cgi/access/logout">Odjava</a>
+  </header>
+  <main id="main">
+    <article class="card request-card">
+      <p class="label-role">Panel administratora</p>
+      <h1 class="title">Zatražite pristup</h1>
+      <p>Prijavljeni ste kao <strong id="who">…</strong>, ali ova adresa još nema pristup panelu.</p>
+      <div class="notice notice-info">
+        <p><strong>Pristup možete zatražiti, ali ga mora odobriti administrator.</strong> Dok administrator ne odobri zahtev, ne vidite nijedan odgovor.</p>
+      </div>
+
+      <form id="req-form" novalidate hidden>
+        <label class="q-label" for="req-note">Ko ste i zašto vam treba pristup? <span class="muted">(nije obavezno)</span></label>
+        <textarea class="textarea" id="req-note" maxlength="300" rows="3"></textarea>
+        <p class="caption muted">Administratori će videti vašu email adresu i ovu poruku.</p>
+        <button type="submit" class="button">Zatraži pristup</button>
+      </form>
+
+      <div id="req-pending" class="notice notice-success" role="status" hidden>
+        <p><strong>Zahtev je poslat.</strong> Čeka odobrenje administratora. Kada ga odobre, osvežite ovu stranicu.</p>
+        <p class="caption muted" id="req-at"></p>
+      </div>
+      <div id="req-rejected" class="notice notice-danger" role="status" hidden>
+        <p>Administratori nisu odobrili ovaj zahtev. Ako mislite da je greška, javite se nekome od njih.</p>
+      </div>
+      <p id="req-error" class="notice notice-danger" role="alert" hidden></p>
+    </article>
+  </main>
+</body>
+</html>

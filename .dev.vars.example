@@ -1,0 +1,4 @@
+# Copy to .dev.vars for `wrangler dev` (never commit .dev.vars).
+# Cloudflare's always-pass Turnstile test secret:
+TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
+ADMIN_EMAILS=you@example.com
