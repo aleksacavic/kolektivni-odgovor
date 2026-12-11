@@ -169,18 +169,21 @@
         <div class="png-head">
           <div>
             <h2 class="title" id="png-h">PNG sažetak za deljenje</h2>
-            <p class="small muted">Jedna slika za telefon sa celim presekom: koliko je ljudi odgovorilo, puna statistika za pitanja sa ponuđenim odgovorima i AI sažeci tekstualnih odgovora, sa datumom. Za deljenje u grupi kao izveštaj o napretku. Najnoviji PNG ostaje ovde za sve administratore dok neko ne napravi novi.</p>
+            <p class="small muted">Strane veličine ekrana telefona sa celim presekom: koliko je ljudi odgovorilo, puna statistika za pitanja sa ponuđenim odgovorima i AI sažeci tekstualnih odgovora, sa datumom. Za deljenje u grupi kao izveštaj o napretku. Najnoviji PNG ostaje ovde za sve administratore dok neko ne napravi novi.</p>
           </div>
           <button type="button" class="button button-small" id="png-make">Napravi PNG sažetak</button>
         </div>
         <p class="small" id="png-status" role="status" hidden></p>
         <div id="png-current" hidden>
           <p class="caption muted" id="png-meta"></p>
-          <a id="png-open" target="_blank" rel="noopener" class="png-thumb-link"><img id="png-img" class="png-thumb" alt="PNG sažetak odgovora"></a>
+          <div class="png-thumbs" id="png-thumbs"></div>
           <div class="png-actions">
-            <a class="button button-small button-secondary" id="png-download" download>Preuzmi PNG</a>
-            <button type="button" class="button button-small button-secondary" id="png-share">Podeli PNG</button>
+            <button type="button" class="button button-small" id="png-share">Podeli slike</button>
+            <button type="button" class="button button-small button-secondary" id="png-share-pdf">Podeli PDF</button>
+            <button type="button" class="button button-small button-secondary" id="png-download">Preuzmi slike</button>
+            <button type="button" class="button button-small button-secondary" id="png-pdf">Preuzmi PDF</button>
           </div>
+          <p class="caption muted png-hint"><strong>Slike</strong> se u WhatsApp/Viber grupi vide odmah u razgovoru (strane su veličine ekrana telefona, pa ostaju čitljive; za najbolji kvalitet u WhatsApp-u izaberite HD). <strong>PDF</strong> stiže kao dokument u punom kvalitetu, ali ga treba otvoriti.</p>
         </div>
       </section>
       <div id="ai-list"></div>

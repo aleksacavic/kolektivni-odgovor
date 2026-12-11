@@ -23,30 +23,67 @@ export function chunk(b: Uint8Array, size = CHUNK): Uint8Array[] {
   return out;
 }
 
-type Meta = { id: number; at: string; actor: string; filter_key: string; bytes: number; chunks: number };
+export const MAX_PAGES = 20;
+const MAX_PAGE_BYTES = 3_000_000;
+
+type Meta = { id: number; at: string; actor: string; filter_key: string; pages: number; bytes: number };
 
 async function latest(env: Env): Promise<Meta | null> {
-  return env.DB.prepare(`SELECT id, at, actor, filter_key, bytes, chunks FROM summary_png ORDER BY id DESC LIMIT 1`).first<Meta>();
+  return env.DB.prepare(`SELECT id, at, actor, filter_key, pages, bytes FROM summary_png ORDER BY id DESC LIMIT 1`).first<Meta>();
+}
+const metaOut = (m: Meta | null) => (m ? { id: m.id, at: m.at, actor: m.actor, filter_key: m.filter_key, pages: m.pages, bytes: m.bytes } : null);
+
+// The upload: multipart/form-data with only "page" files, in order, each a PNG.
+export async function readPages(req: Request): Promise<Uint8Array[] | null> {
+  const ct = req.headers.get('Content-Type') ?? '';
+  if (!/^multipart\/form-data;\s*boundary=/i.test(ct)) return null;
+  const raw = await readBytesLimited(req, MAX_PNG_BYTES + 64 * 1024).catch(() => null);
+  if (!raw) return null;
+  let form: FormData;
+  try {
+    form = await new Request('https://upload.invalid/', { method: 'POST', headers: { 'Content-Type': ct }, body: raw }).formData();
+  } catch {
+    return null;
+  }
+  const pages: Uint8Array[] = [];
+  let total = 0;
+  for (const [name, v] of form.entries()) {
+    if (name !== 'page' || typeof v === 'string') return null;
+    const b = new Uint8Array(await (v as unknown as Blob).arrayBuffer());
+    if (b.length > MAX_PAGE_BYTES || !isPng(b)) return null;
+    total += b.length;
+    pages.push(b);
+  }
+  if (pages.length < 1 || pages.length > MAX_PAGES || total > MAX_PNG_BYTES) return null;
+  return pages;
 }
 
 export async function handleSummary(req: Request, env: Env, actor: string, path: string): Promise<Response> {
   const url = new URL(req.url);
 
   if (path === '/admin/api/summary' && req.method === 'GET') {
-    const m = await latest(env);
-    return json({ summary: m ? { id: m.id, at: m.at, actor: m.actor, filter_key: m.filter_key, bytes: m.bytes } : null }, 200, 'admin');
+    return json({ summary: metaOut(await latest(env)) }, 200, 'admin');
   }
 
   if (path === '/admin/api/summary.png' && req.method === 'GET') {
     const m = await latest(env);
     if (!m) return json({ error: 'Još nema PNG sažetka.' }, 404, 'admin');
-    const { results } = await env.DB.prepare(`SELECT data FROM summary_png_chunks WHERE summary_id = ?1 ORDER BY idx`).bind(m.id).all<{ data: ArrayBuffer | number[] }>();
-    const parts = (results ?? []).map((r) => (r.data instanceof ArrayBuffer ? new Uint8Array(r.data) : Uint8Array.from(r.data)));
+    const pageRaw = url.searchParams.get('page') ?? '1';
+    const page = /^[0-9]{1,2}$/.test(pageRaw) ? Number(pageRaw) : 0;
+    if (page < 1 || page > m.pages) return json({ error: 'Nema te strane.' }, 404, 'admin');
+    const [info, rows] = await env.DB.batch<Record<string, unknown>>([
+      env.DB.prepare(`SELECT bytes, chunks FROM summary_png_pages WHERE summary_id = ?1 AND page = ?2`).bind(m.id, page),
+      env.DB.prepare(`SELECT data FROM summary_png_chunks WHERE summary_id = ?1 AND page = ?2 ORDER BY idx`).bind(m.id, page),
+    ]);
+    const meta = info?.results?.[0] as { bytes: number; chunks: number } | undefined;
+    const parts = ((rows?.results ?? []) as { data: ArrayBuffer | number[] }[]).map((r) =>
+      r.data instanceof ArrayBuffer ? new Uint8Array(r.data) : Uint8Array.from(r.data),
+    );
     const body = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
     let o = 0;
     for (const p of parts) { body.set(p, o); o += p.length; }
-    if (parts.length !== m.chunks || body.length !== m.bytes) return json({ error: 'PNG sažetak nije potpun; napravite novi.' }, 500, 'admin');
-    const name = `kolektivni-odgovor-uae-${m.at.slice(0, 10)}.png`;
+    if (!meta || parts.length !== meta.chunks || body.length !== meta.bytes) return json({ error: 'PNG sažetak nije potpun; napravite novi.' }, 500, 'admin');
+    const name = `kolektivni-odgovor-uae-${m.at.slice(0, 10)}-${page}.png`;
     const h = new Headers({
       'Content-Type': 'image/png',
       'Content-Disposition': `${url.searchParams.get('download') === '1' ? 'attachment' : 'inline'}; filename="${name}"`,
@@ -57,27 +94,28 @@ export async function handleSummary(req: Request, env: Env, actor: string, path:
 
   if (path === '/admin/api/summary' && req.method === 'POST') {
     if (!isSameOrigin(req) || req.headers.get('X-Admin-Action') !== '1') return json({ error: 'Zabranjeno.' }, 403, 'admin');
-    if ((req.headers.get('Content-Type') ?? '').split(';')[0]!.trim().toLowerCase() !== 'image/png') return json({ error: 'Očekuje se PNG.' }, 415, 'admin');
     const f = parseFilters(url.searchParams.get('status'), url.searchParams.get('emirat') ?? '');
     if (!f) return json({ error: 'Neispravan filter.' }, 400, 'admin');
-    const png = await readBytesLimited(req, MAX_PNG_BYTES).catch(() => null);
-    if (!png) return json({ error: 'PNG je prevelik.' }, 413, 'admin');
-    if (!isPng(png)) return json({ error: 'Očekuje se PNG.' }, 400, 'admin');
-    const parts = chunk(png);
+    const pages = await readPages(req);
+    if (!pages) return json({ error: 'Očekuju se PNG strane (najviše 20, ukupno do 8 MB).' }, 400, 'admin');
+    const total = pages.reduce((n, p) => n + p.length, 0);
     const at = new Date().toISOString();
-    // One batch (one transaction): the old summary goes, the new one and all its chunks arrive.
-    const insert = env.DB.prepare(`INSERT INTO summary_png (at, actor, filter_key, bytes, chunks) VALUES (?1, ?2, ?3, ?4, ?5)`)
-      .bind(at, actor, filterKey(f.status, f.emirat), png.length, parts.length);
-    await env.DB.batch([
+    const NEW = `(SELECT MAX(id) FROM summary_png)`;
+    // One batch (one transaction): the old summary goes, the new one with all its pages arrives.
+    const stmts = [
       env.DB.prepare(`DELETE FROM summary_png_chunks`),
+      env.DB.prepare(`DELETE FROM summary_png_pages`),
       env.DB.prepare(`DELETE FROM summary_png`),
-      insert,
-      ...parts.map((p, i) =>
-        env.DB.prepare(`INSERT INTO summary_png_chunks (summary_id, idx, data) VALUES ((SELECT MAX(id) FROM summary_png), ?1, ?2)`).bind(i, p),
-      ),
-    ]);
-    const m = await latest(env);
-    return json({ summary: m ? { id: m.id, at: m.at, actor: m.actor, filter_key: m.filter_key, bytes: m.bytes } : null }, 200, 'admin');
+      env.DB.prepare(`INSERT INTO summary_png (at, actor, filter_key, pages, bytes) VALUES (?1, ?2, ?3, ?4, ?5)`)
+        .bind(at, actor, filterKey(f.status, f.emirat), pages.length, total),
+    ];
+    pages.forEach((p, i) => {
+      const parts = chunk(p);
+      stmts.push(env.DB.prepare(`INSERT INTO summary_png_pages (summary_id, page, bytes, chunks) VALUES (${NEW}, ?1, ?2, ?3)`).bind(i + 1, p.length, parts.length));
+      parts.forEach((c, j) => stmts.push(env.DB.prepare(`INSERT INTO summary_png_chunks (summary_id, page, idx, data) VALUES (${NEW}, ?1, ?2, ?3)`).bind(i + 1, j, c)));
+    });
+    await env.DB.batch(stmts);
+    return json({ summary: metaOut(await latest(env)) }, 200, 'admin');
   }
 
   return json({ error: 'Nije pronađeno.' }, 404, 'admin');

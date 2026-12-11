@@ -94,17 +94,20 @@ keeps it true. Treat any regression as **P0/P1**, never as a nit.
   before the model is called, and every attempt counts, including failed ones. Only `done` runs are shown as drafts.
   The page keeps drafts per filter choice and never shows a late result under other filters. The page warns about the limit, shows today's usage, and asks for
   confirmation before "Ponovi" (redo) and before drafting all questions.
-- "PNG sažetak" (owner request 2026-12-11): a phone-friendly image for sharing progress with the community.
+- "PNG sažetak" (owner requests 2026-12-11): phone-screen pages for sharing progress with the community.
   - The admin's browser first runs AI drafts for text questions whose draft is missing or was made from a
-    different number of responses (same daily cap, with a confirmation that says how many). It then draws the
-    image on a canvas with no third-party code.
-  - The image holds only counts, percentages, the statistical recommendations and the AI drafts, plus the
-    generation date. It never holds an email, a name, an admin's address or an individual answer.
-  - `POST /admin/api/summary?status=&emirat=` (admin and CSRF rules, `Content-Type: image/png`, PNG signature
-    checked, at most `MAX_PNG_BYTES`) replaces the stored image in one batch: one row in `summary_png`, the
-    bytes in 512 KB `summary_png_chunks`.
-  - `GET /admin/api/summary` (metadata) and `GET /admin/api/summary.png` (`?download=1` for an attachment) are
-    admin-only and `no-store`. Sharing uses the Web Share API from the page.
+    different number of responses (same daily cap, with a confirmation that says how many).
+  - It then draws 1080x1920 PNG pages on a canvas with no third-party code. WhatsApp shrinks taller photos
+    until they are unreadable.
+  - It also builds a PDF from the same pages (minimal writer, JPEG images) to share as a document at full
+    quality.
+  - The pages hold only counts, percentages, the statistical recommendations, the AI drafts and the
+    generation date. They never hold an email, a name, an admin's address or an individual answer.
+  - `POST /admin/api/summary?status=&emirat=` (admin and CSRF rules) takes `multipart/form-data` with only
+    `page` files: 1 to `MAX_PAGES` PNGs (signature checked), at most `MAX_PNG_BYTES` in all. It replaces the
+    stored summary in one batch (`summary_png`, `summary_png_pages`, 512 KB `summary_png_chunks`).
+  - `GET /admin/api/summary` (metadata) and `GET /admin/api/summary.png?page=N` (`&download=1` for an
+    attachment) are admin-only and `no-store`. Sharing uses the Web Share API from the page.
 - The privacy notice on `/anketa` tells respondents about this use, with no email and personal details masked.
 
 ### 3. Injection and XSS
