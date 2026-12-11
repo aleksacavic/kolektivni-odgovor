@@ -165,6 +165,24 @@
         <select class="select slicer-select" id="ai-emirat" aria-label="Emirat"><option value="">Svi emirati</option></select>
         <span class="small muted" id="ai-count"></span>
       </div>
+      <section class="card png-card" aria-labelledby="png-h">
+        <div class="png-head">
+          <div>
+            <h2 class="title" id="png-h">PNG sažetak za deljenje</h2>
+            <p class="small muted">Jedna slika za telefon sa celim presekom: koliko je ljudi odgovorilo, puna statistika za pitanja sa ponuđenim odgovorima i AI sažeci tekstualnih odgovora, sa datumom. Za deljenje u grupi kao izveštaj o napretku. Najnoviji PNG ostaje ovde za sve administratore dok neko ne napravi novi.</p>
+          </div>
+          <button type="button" class="button button-small" id="png-make">Napravi PNG sažetak</button>
+        </div>
+        <p class="small" id="png-status" role="status" hidden></p>
+        <div id="png-current" hidden>
+          <p class="caption muted" id="png-meta"></p>
+          <a id="png-open" target="_blank" rel="noopener" class="png-thumb-link"><img id="png-img" class="png-thumb" alt="PNG sažetak odgovora"></a>
+          <div class="png-actions">
+            <a class="button button-small button-secondary" id="png-download" download>Preuzmi PNG</a>
+            <button type="button" class="button button-small button-secondary" id="png-share">Podeli PNG</button>
+          </div>
+        </div>
+      </section>
       <div id="ai-list"></div>
     </section>
   </main>

@@ -56,7 +56,7 @@ async function usedToday(env: Env): Promise<number> {
   return r?.n ?? 0;
 }
 
-function parseFilters(status: unknown, emirat: unknown): { status: AiStatus; emirat: string } | null {
+export function parseFilters(status: unknown, emirat: unknown): { status: AiStatus; emirat: string } | null {
   if (typeof status !== 'string' || !(status in AI_STATUSES)) return null;
   const e = emirat === undefined || emirat === null ? '' : emirat;
   if (typeof e !== 'string') return null;

@@ -94,6 +94,17 @@ keeps it true. Treat any regression as **P0/P1**, never as a nit.
   before the model is called, and every attempt counts, including failed ones. Only `done` runs are shown as drafts.
   The page keeps drafts per filter choice and never shows a late result under other filters. The page warns about the limit, shows today's usage, and asks for
   confirmation before "Ponovi" (redo) and before drafting all questions.
+- "PNG sažetak" (owner request 2026-12-11): a phone-friendly image for sharing progress with the community.
+  - The admin's browser first runs AI drafts for text questions whose draft is missing or was made from a
+    different number of responses (same daily cap, with a confirmation that says how many). It then draws the
+    image on a canvas with no third-party code.
+  - The image holds only counts, percentages, the statistical recommendations and the AI drafts, plus the
+    generation date. It never holds an email, a name, an admin's address or an individual answer.
+  - `POST /admin/api/summary?status=&emirat=` (admin and CSRF rules, `Content-Type: image/png`, PNG signature
+    checked, at most `MAX_PNG_BYTES`) replaces the stored image in one batch: one row in `summary_png`, the
+    bytes in 512 KB `summary_png_chunks`.
+  - `GET /admin/api/summary` (metadata) and `GET /admin/api/summary.png` (`?download=1` for an attachment) are
+    admin-only and `no-store`. Sharing uses the Web Share API from the page.
 - The privacy notice on `/anketa` tells respondents about this use, with no email and personal details masked.
 
 ### 3. Injection and XSS
@@ -108,7 +119,7 @@ keeps it true. Treat any regression as **P0/P1**, never as a nit.
 
 ### 4. CSRF on admin actions
 - State-changing admin endpoints (`POST /admin/api/responses/{id}/review`, `DELETE /admin/api/responses/{id}`,
-  `POST /admin/api/admins`, `POST /admin/api/admins/remove`) require a same-origin `Origin` **and** the `X-Admin-Action: 1` header. The CSV export requires the header too.
+  `POST /admin/api/admins`, `POST /admin/api/admins/remove`, `POST /admin/api/ai/run`, `POST /admin/api/summary`) require a same-origin `Origin` **and** the `X-Admin-Action: 1` header. The CSV export requires the header too.
   No CORS headers are ever sent. GET endpoints change nothing beyond writing an audit line.
 
 ### 5. Validation and capture

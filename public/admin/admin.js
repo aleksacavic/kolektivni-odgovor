@@ -41,7 +41,7 @@
       var tab = t.getAttribute('data-tab');
       if (tab === 'countries') renderCollective();
       if (tab === 'stats') renderStats();
-      if (tab === 'ai') loadAi();
+      if (tab === 'ai') { loadAi(); loadSummary(); }
       if (tab === 'admins') loadAdmins();
       if (window.matchMedia('(max-width: 720px)').matches) window.scrollTo(0, 0); // bottom bar: start each tab at the top
     });
@@ -608,6 +608,220 @@
     });
     if (!out.length) { flash('Još nema predloga za kopiranje.'); return; }
     navigator.clipboard.writeText(out.join('\n\n')).then(function () { flash('Svi predlozi su kopirani.'); }, function () { flash('Kopiranje nije uspelo.'); });
+  });
+
+  // ---- PNG sažetak: one phone-friendly image of the whole proposal, drawn on a canvas in this
+  // browser (no third-party code), stored on the server for all admins until a new one is made.
+  var SUMMARY = { meta: null, blob: null };
+  var PNG_W = 1080, PNG_P = 48, CARD_P = 36;
+  var C = { bg: '#F7F6F2', card: '#FFFFFF', ink: '#171717', muted: '#4D4D49', line: '#E8E6E1', track: '#EFEDE8', bar: '#9E9B94',
+    pick: '#2C5E78', pickSoft: '#DFEBF1', ai: '#7A4F08', aiSoft: '#FAEFD8', head: '#0F1A21', headInk: '#EEE8DE', gold: '#E0B04A' };
+  var FONT_T = 'Figtree, system-ui, sans-serif', FONT_D = '"Bricolage Grotesque", Figtree, system-ui, sans-serif';
+
+  function statusLabel(f) {
+    return (f.status === 'included' ? 'Samo odgovori uključeni u zajednički odgovor' : 'Svi odgovori (uključeni i još nepregledani)') + ' · ' + (f.emirat || 'svi emirati');
+  }
+  function filterFromKey(k) { var i = k.indexOf('|'); return { status: k.slice(0, i), emirat: k.slice(i + 1) }; }
+  function uaeStamp(d) {
+    var p = {}; new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Dubai', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
+      .formatToParts(d).forEach(function (x) { p[x.type] = x.value; });
+    return p.day + '.' + p.month + '.' + p.year + '. u ' + p.hour + ':' + p.minute + ' (vreme UAE)';
+  }
+
+  // A tiny layout engine: every draw call is skipped in a dry run, which only measures heights.
+  function Painter(ctx, dry) { this.ctx = ctx; this.dry = dry; }
+  Painter.prototype.font = function (w, size, fam) { this.ctx.font = w + ' ' + size + 'px ' + (fam || FONT_T); };
+  Painter.prototype.lines = function (text, maxW) {
+    var ctx = this.ctx, out = [];
+    String(text).split('\n').forEach(function (para) {
+      var words = para.split(/\s+/).filter(Boolean), line = '';
+      if (!words.length) { out.push(''); return; }
+      words.forEach(function (w) {
+        while (ctx.measureText(w).width > maxW && w.length > 1) { // a very long word: break it
+          var cut = w.length - 1; while (cut > 1 && ctx.measureText(w.slice(0, cut)).width > maxW) cut--;
+          if (line) { out.push(line); line = ''; }
+          out.push(w.slice(0, cut)); w = w.slice(cut);
+        }
+        var t = line ? line + ' ' + w : w;
+        if (ctx.measureText(t).width > maxW && line) { out.push(line); line = w; } else line = t;
+      });
+      out.push(line);
+    });
+    return out;
+  };
+  Painter.prototype.text = function (text, x, y, maxW, size, weight, color, lh, fam) {
+    this.font(weight, size, fam);
+    var ls = this.lines(text, maxW), self = this;
+    ls.forEach(function (l, i) { if (!self.dry) { self.ctx.fillStyle = color; self.ctx.fillText(l, x, y + size + i * lh); } });
+    return y + ls.length * lh + (lh - size) / 2;
+  };
+  Painter.prototype.rect = function (x, y, w, hh, r, color) {
+    if (this.dry || hh <= 0 || w <= 0) return;
+    var c = this.ctx; c.fillStyle = color; c.beginPath();
+    if (c.roundRect) c.roundRect(x, y, w, hh, r); else c.rect(x, y, w, hh);
+    c.fill();
+  };
+  Painter.prototype.rightText = function (text, xRight, y, size, weight, color) {
+    this.font(weight, size); if (this.dry) return; this.ctx.fillStyle = color; this.ctx.textAlign = 'right'; this.ctx.fillText(text, xRight, y + size); this.ctx.textAlign = 'left';
+  };
+
+  function paintOptionBars(P, r, x, y, w) {
+    var picked = {}; r.picks.forEach(function (p) { picked[p] = true; });
+    var opts = r.options.slice().sort(function (a, b) { return (a.other ? 1 : 0) - (b.other ? 1 : 0) || b.count - a.count; });
+    opts.forEach(function (o) {
+      var isPick = !!picked[o.label], valW = 170;
+      var label = (isPick ? '✓ ' : '') + o.label;
+      var y2 = P.text(label, x, y, w - valW, 28, isPick ? 600 : 400, o.other ? C.muted : C.ink, 36);
+      P.rightText(o.count + ' · ' + Math.round(o.pct) + '%', x + w, y, 28, 600, isPick ? C.pick : C.ink);
+      P.rect(x, y2 + 4, w, 14, 7, C.track);
+      P.rect(x, y2 + 4, Math.max(o.count ? 10 : 0, w * Math.min(o.pct, 100) / 100), 14, 7, isPick ? C.pick : C.bar);
+      y = y2 + 34;
+    });
+    return y;
+  }
+
+  function paintCard(P, item, y) {
+    var x = PNG_P + CARD_P, w = PNG_W - 2 * PNG_P - 2 * CARD_P, cy = y + CARD_P;
+    cy = P.text(item.num + '. ' + item.label, x, cy, w, 34, 700, C.ink, 44);
+    cy = P.text(item.tag + '  ·  Odgovorilo ' + item.answered + ' od ' + item.base + (item.base ? ' (' + Math.round(item.answered / item.base * 100) + '%)' : ''), x, cy + 4, w, 26, 400, C.muted, 34);
+    cy += 18;
+    if (item.stat) {
+      var r = item.stat, profile = r.kind === 'profile';
+      var boxTop = cy, innerW = w - 48;
+      var title = profile ? 'RASPODELA (BEZ ODLUKE)' : 'STATISTIČKA PREPORUKA';
+      // measure the recommendation box first
+      var dryP = new Painter(P.ctx, true);
+      var bh = dryP.text(r.summary, x + 24, dryP.text(title, x + 24, boxTop + 20, innerW, 22, 600, C.pick, 30) + 6, innerW, 28, 600, C.ink, 38) - boxTop + 20;
+      P.rect(x, boxTop, w, bh, 16, profile ? C.track : C.pickSoft);
+      var ty = P.text(title, x + 24, boxTop + 20, innerW, 22, 600, profile ? C.muted : C.pick, 30);
+      P.text(r.summary, x + 24, ty + 6, innerW, 28, 600, C.ink, 38);
+      cy = boxTop + bh + 28;
+      if (r.answered) cy = paintOptionBars(P, r, x, cy, w);
+    } else if (item.text !== undefined) {
+      var aTop = cy, aW = w - 48;
+      var dP = new Painter(P.ctx, true);
+      var ah = dP.text(item.text, x + 24, dP.text('SAŽETAK ODGOVORA (AI NACRT)', x + 24, aTop + 20, aW, 22, 600, C.ai, 30) + 6, aW, 28, 400, C.ink, 40) - aTop + 20;
+      P.rect(x, aTop, w, ah, 16, C.aiSoft);
+      var t2 = P.text('SAŽETAK ODGOVORA (AI NACRT)', x + 24, aTop + 20, aW, 22, 600, C.ai, 30);
+      P.text(item.text, x + 24, t2 + 6, aW, 28, 400, C.ink, 40);
+      cy = aTop + ah + 12;
+    }
+    return cy + CARD_P - 12;
+  }
+
+  function paintSummary(P, d) {
+    var y = 0, inner = PNG_W - 2 * PNG_P;
+    // header
+    var hTop = 0, dP = new Painter(P.ctx, true);
+    var hy = dP.text('KOLEKTIVNI ODGOVOR · UAE', PNG_P, 56, inner, 24, 600, C.gold, 32);
+    hy = dP.text(d.title, PNG_P, hy + 10, inner, 44, 700, C.headInk, 54, FONT_D);
+    hy = dP.text(String(d.total), PNG_P, hy + 24, inner, 120, 700, C.headInk, 124, FONT_D);
+    hy = dP.text(d.totalLabel, PNG_P, hy - 4, inner, 32, 600, C.headInk, 42);
+    hy = dP.text(d.filter, PNG_P, hy + 12, inner, 24, 400, C.headInk, 32);
+    hy = dP.text('Stanje na dan ' + d.stamp, PNG_P, hy + 4, inner, 24, 600, C.gold, 32);
+    var hH = hy + 48;
+    P.rect(0, hTop, PNG_W, hH, 0, C.head);
+    hy = P.text('KOLEKTIVNI ODGOVOR · UAE', PNG_P, 56, inner, 24, 600, C.gold, 32);
+    hy = P.text(d.title, PNG_P, hy + 10, inner, 44, 700, C.headInk, 54, FONT_D);
+    hy = P.text(String(d.total), PNG_P, hy + 24, inner, 120, 700, C.headInk, 124, FONT_D);
+    hy = P.text(d.totalLabel, PNG_P, hy - 4, inner, 32, 600, C.headInk, 42);
+    hy = P.text(d.filter, PNG_P, hy + 12, inner, 24, 400, C.headInk, 32);
+    P.text('Stanje na dan ' + d.stamp, PNG_P, hy + 4, inner, 24, 600, C.gold, 32);
+    y = hH + 32;
+    d.items.forEach(function (item) {
+      var h2 = paintCard(new Painter(P.ctx, true), item, y) - y;
+      P.rect(PNG_P, y, inner, h2, 28, C.card);
+      paintCard(P, item, y);
+      y += h2 + 24;
+    });
+    y = P.text('Procenti: udeo onih koji su odgovorili na to pitanje (kod pitanja sa više izbora zbir prelazi 100%). ✓ označava statističku preporuku. Tekstualni delovi su AI sažeci odgovora (nacrt), bez imena i ličnih podataka; pojedinačni odgovori nisu prikazani.', PNG_P, y + 8, inner, 22, 400, C.muted, 32);
+    y = P.text('Generisano ' + d.stamp + ' · kolektivni-odgovor.pages.dev · rok za odgovore ' + d.deadline, PNG_P, y + 8, inner, 22, 600, C.muted, 32);
+    return Math.ceil(y + PNG_P);
+  }
+
+  function summaryData(f) {
+    var rows = aiRows(), now = new Date();
+    var items = [];
+    QUESTIONS.forEach(function (q, idx) {
+      var kind = questionKind(q); if (!kind || kind === 'links') return;
+      var answered = rows.filter(function (r) { return answerList(r.answers[q.id]).length > 0; }).length;
+      var it = { num: idx + 1, label: q.label, tag: KIND_LABEL[kind], answered: answered, base: rows.length };
+      if (kind === 'ai') it.text = AI.proposals[q.id] ? AI.proposals[q.id].output : 'Još nema dovoljno odgovora za sažetak.';
+      else { it.stat = AI.stats[q.id]; if (!it.stat) return; it.answered = it.stat.answered; it.base = it.stat.total; }
+      items.push(it);
+    });
+    var total = AI.total;
+    return { title: (FORM && FORM.title) || 'Kolektivni odgovor', total: total, totalLabel: plural(total, 'osoba je odgovorila', 'osobe su odgovorile', 'osoba je odgovorilo'),
+      filter: statusLabel(f), stamp: uaeStamp(now), deadline: FORM && FORM.deadline ? FORM.deadline.split('-').reverse().join('.') + '.' : '', items: items };
+  }
+  function plural(n, one, few, many) {
+    var m10 = n % 10, m100 = n % 100;
+    if (m10 === 1 && m100 !== 11) return one;
+    if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
+    return many;
+  }
+
+  function renderPng(d) {
+    var probe = document.createElement('canvas').getContext('2d');
+    var height = paintSummary(new Painter(probe, true), d);
+    var canvas = document.createElement('canvas'); canvas.width = PNG_W; canvas.height = height;
+    var ctx = canvas.getContext('2d'); ctx.fillStyle = C.bg; ctx.fillRect(0, 0, PNG_W, height); ctx.textBaseline = 'alphabetic';
+    paintSummary(new Painter(ctx, false), d);
+    return new Promise(function (res, rej) { canvas.toBlob(function (b) { if (b) res(b); else rej(new Error('PNG nije napravljen.')); }, 'image/png'); });
+  }
+
+  function pngStatus(t) { var el = document.getElementById('png-status'); el.textContent = t || ''; el.hidden = !t; }
+  function loadSummary() {
+    return api('/admin/api/summary').then(function (d) {
+      SUMMARY.meta = d.summary; SUMMARY.blob = null;
+      var box = document.getElementById('png-current'), make = document.getElementById('png-make');
+      make.textContent = d.summary ? 'Napravi novi PNG sažetak' : 'Napravi PNG sažetak';
+      if (!d.summary) { box.hidden = true; return; }
+      var m = d.summary, src = '/admin/api/summary.png?v=' + m.id;
+      document.getElementById('png-meta').textContent = 'Poslednji PNG: ' + uaeStamp(new Date(m.at)) + ' · napravio/la ' + m.actor + ' · ' + statusLabel(filterFromKey(m.filter_key)) + ' · ' + Math.round(m.bytes / 1024) + ' KB';
+      document.getElementById('png-img').src = src;
+      document.getElementById('png-open').href = src;
+      document.getElementById('png-download').href = src + '&download=1';
+      box.hidden = false;
+      // Fetched now so that "Podeli" can open the share sheet right away (it must follow the tap).
+      return fetch(src, { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.blob() : null; }).then(function (b) { SUMMARY.blob = b; });
+    }).catch(function (e) { flash(e.message); });
+  }
+
+  document.getElementById('png-share').addEventListener('click', function () {
+    var m = SUMMARY.meta; if (!m) return;
+    if (!SUMMARY.blob) { flash('PNG se još učitava; pokušajte ponovo za trenutak.'); return; }
+    var file = new File([SUMMARY.blob], 'kolektivni-odgovor-uae-' + m.at.slice(0, 10) + '.png', { type: 'image/png' });
+    var data = { files: [file], title: 'Kolektivni odgovor UAE', text: 'Presek odgovora – stanje na dan ' + uaeStamp(new Date(m.at)) };
+    if (navigator.canShare && navigator.canShare(data)) navigator.share(data).catch(function (e) { if (e && e.name !== 'AbortError') flash('Deljenje nije uspelo.'); });
+    else { flash('Ovaj pregledač ne podržava deljenje slika; PNG se preuzima, pa ga podelite iz galerije.'); document.getElementById('png-download').click(); }
+  });
+
+  var PNG_BUSY = false;
+  document.getElementById('png-make').addEventListener('click', function () {
+    if (PNG_BUSY) return;
+    var f = aiFilters(), key = aiKey(f);
+    if (AI.key !== key || !Object.keys(AI.stats).length) { flash('Sačekajte da se učitaju podaci, pa pokušajte ponovo.'); return; }
+    // AI drafts are reused when they were made from the same number of responses; otherwise redone.
+    var need = aiQuestions().filter(function (q) { var p = AI.proposals[q.id]; return !p || p.responses !== AI.total; });
+    if (need.length > AI.left) { flash('Za PNG treba ' + need.length + ' novih AI predloga, a danas je preostalo ' + AI.left + '.'); return; }
+    var msg = (need.length ? 'Prvo će se napraviti ' + need.length + ' AI predlog(a) za tekstualna pitanja (troši ' + need.length + ' od preostalih ' + AI.left + ' današnjih). ' : 'Svi AI predlozi su ažurni, novi se ne prave. ')
+      + 'Zatim se pravi PNG sažetak za izbor „' + statusLabel(f) + '” i zamenjuje prethodni. Nastaviti?';
+    if (!confirm(msg)) return;
+    PNG_BUSY = true; var btn = this; btn.disabled = true;
+    var i = 0;
+    need.reduce(function (chain, q) {
+      return chain.then(function () { i++; pngStatus('AI predlog ' + i + ' od ' + need.length + ': ' + q.short + '…'); return runAi(q, f); });
+    }, Promise.resolve()).then(function () {
+      if (AI.key !== key) throw new Error('Filteri su promenjeni; PNG nije napravljen.');
+      pngStatus('Crtam PNG…');
+      return document.fonts && document.fonts.load ? Promise.all(['400 28px Figtree', '600 28px Figtree', '700 34px Figtree', '700 44px "Bricolage Grotesque"'].map(function (s) { return document.fonts.load(s); })) : null;
+    }).then(function () { return renderPng(summaryData(f)); }).then(function (blob) {
+      pngStatus('Čuvam PNG…');
+      return api('/admin/api/summary?status=' + encodeURIComponent(f.status) + '&emirat=' + encodeURIComponent(f.emirat), { method: 'POST', headers: { 'Content-Type': 'image/png' }, body: blob });
+    }).then(function () { pngStatus(''); flash('PNG sažetak je napravljen.'); return loadSummary(); })
+      .catch(function (e) { pngStatus(''); flash(e.message); })
+      .then(function () { PNG_BUSY = false; btn.disabled = false; });
   });
 
   // ---- start

@@ -235,3 +235,17 @@ table.data td.num { font-variant-numeric: tabular-nums; }
 .coll-q { padding: var(--space-4) 0; border-top: 1px solid var(--line); }
 .coll-q:first-of-type { margin-top: var(--space-4); }
 @media (prefers-reduced-motion: reduce) { .q-chev { transition: none; } }
+
+/* PNG sažetak */
+.png-card { margin: 0 0 16px; }
+.png-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 16px; }
+.png-head > div { flex: 1 1 320px; }
+.png-head .title { margin: 0 0 4px; }
+.png-head p { margin: 0; }
+#png-status { margin: 12px 0 0; font-weight: 600; }
+#png-current { margin-top: 12px; }
+#png-meta { margin: 0 0 8px; }
+.png-thumb-link { display: inline-block; border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 1px var(--line); max-width: 100%; }
+.png-thumb { display: block; width: 280px; max-width: 100%; max-height: 520px; object-fit: cover; object-position: top; }
+.png-actions a { text-decoration: none; }
+.png-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }

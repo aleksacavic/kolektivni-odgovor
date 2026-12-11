@@ -4,6 +4,7 @@ import type { Env } from './env.ts';
 import { allQuestions, COUNTRY, FORM } from './form.ts';
 import { canViewAudit, handleAdmins } from './admins.ts';
 import { handleAi } from './ai.ts';
+import { handleSummary } from './summary.ts';
 import { csvCell } from './csv.ts';
 import { isSameOrigin, json, readBodyLimited, securityHeaders } from './http.ts';
 
@@ -49,6 +50,10 @@ export async function handleAdminApi(req: Request, env: Env, actor: string, path
 
   if (path === '/admin/api/ai' || path.startsWith('/admin/api/ai/')) {
     return handleAi(req, env, actor, path);
+  }
+
+  if (path === '/admin/api/summary' || path === '/admin/api/summary.png') {
+    return handleSummary(req, env, actor, path);
   }
 
   if (path === '/admin/api/admins' || path.startsWith('/admin/api/admins/')) {
