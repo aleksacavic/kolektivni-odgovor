@@ -204,7 +204,9 @@ export async function handleAi(req: Request, env: Env, actor: string, path: stri
         ],
         max_tokens: 1200,
       } as never);
-      output = outputText(r);
+      // The model is told to leave out personal details; emails, phones and links are masked in its
+      // output too, in case it repeats them anyway. Names cannot be detected: admins review drafts.
+      output = maskPersonal(outputText(r));
       const u = (r as { usage?: { total_tokens?: unknown } }).usage?.total_tokens;
       tokens = typeof u === 'number' ? Math.round(u) : null;
     } catch (e) {

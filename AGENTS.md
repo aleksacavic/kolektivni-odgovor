@@ -103,6 +103,11 @@ keeps it true. Treat any regression as **P0/P1**, never as a nit.
     quality.
   - The pages hold only counts, percentages, the statistical recommendations, the AI drafts and the
     generation date. They never hold an email, a name, an admin's address or an individual answer.
+  - Privacy gate: before anything is drawn, an admin reads every AI draft in an editable review and ticks a
+    confirmation (no names, contacts or verbatim individual answers). Edits apply to the image only.
+  - The AI output is also passed through `maskPersonal` on the server before it is stored.
+  - The image data is frozen for the captured filters before review. The flow waits for every AI run already
+    going for that selection, and never starts a second run for a question that has one.
   - `POST /admin/api/summary?status=&emirat=` (admin and CSRF rules) takes `multipart/form-data` with only
     `page` files: 1 to `MAX_PAGES` PNGs (signature checked), at most `MAX_PNG_BYTES` in all. It replaces the
     stored summary in one batch (`summary_png`, `summary_png_pages`, 512 KB `summary_png_chunks`).

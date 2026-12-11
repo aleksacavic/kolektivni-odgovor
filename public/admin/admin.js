@@ -508,12 +508,15 @@
   // f: the filters captured when the run was asked for (not read again later).
   function runAi(q, f) {
     var key = aiKey(f), busyKey = key + '#' + q.id;
-    if (AI.busy[busyKey]) return Promise.resolve();
+    // A run already going for this question and filter is joined, not started again (the PNG waits for it).
+    if (AI.busy[busyKey]) return AI.busy[busyKey];
     AI.busy[busyKey] = true; aiRefresh(q);
-    return api('/admin/api/ai/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: q.id, status: f.status, emirat: f.emirat }) })
+    var run = api('/admin/api/ai/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: q.id, status: f.status, emirat: f.emirat }) })
       .then(function (d) { setUsage(d); if (AI.key === key) AI.proposals[q.id] = d.proposal; })
       .catch(function (e) { flash(q.short + ': ' + e.message); throw e; })
       .then(function () { delete AI.busy[busyKey]; aiRefresh(q); }, function (e) { delete AI.busy[busyKey]; aiRefresh(q); throw e; });
+    AI.busy[busyKey] = run;
+    return run;
   }
   function pctText(p) { return Math.round(p) + '%'; }
   function copyText(t, done) { navigator.clipboard.writeText(t).then(function () { flash(done); }, function () { flash('Kopiranje nije uspelo.'); }); }
@@ -716,7 +719,7 @@
       var kind = questionKind(q); if (!kind || kind === 'links') return;
       var answered = rows.filter(function (r) { return answerList(r.answers[q.id]).length > 0; }).length;
       var it = { num: idx + 1, label: q.label, tag: KIND_LABEL[kind], answered: answered, base: rows.length };
-      if (kind === 'ai') it.text = AI.proposals[q.id] ? AI.proposals[q.id].output : 'Još nema dovoljno odgovora za sažetak.';
+      if (kind === 'ai') it.text = AI.proposals[q.id] && answered ? AI.proposals[q.id].output : 'Još nema odgovora na ovo pitanje u ovom izboru.';
       else { it.stat = AI.stats[q.id]; if (!it.stat) return; it.answered = it.stat.answered; it.base = it.stat.total; }
       items.push(it);
     });
@@ -889,26 +892,71 @@
     var f = aiFilters(), key = aiKey(f);
     if (AI.key !== key || !Object.keys(AI.stats).length) { flash('Sačekajte da se učitaju podaci, pa pokušajte ponovo.'); return; }
     // AI drafts are reused when they were made from the same number of responses; otherwise redone.
-    var need = aiQuestions().filter(function (q) { var p = AI.proposals[q.id]; return !p || p.responses !== AI.total; });
+    // A question nobody answered in this selection gets no AI run (the image says so instead).
+    var rows = aiRows();
+    var need = aiQuestions().filter(function (q) {
+      var p = AI.proposals[q.id], any = rows.some(function (r) { return answerList(r.answers[q.id]).length > 0; });
+      return any && (!p || p.responses !== AI.total);
+    });
     if (need.length > AI.left) { flash('Za PNG treba ' + need.length + ' novih AI predloga, a danas je preostalo ' + AI.left + '.'); return; }
     var msg = (need.length ? 'Prvo će se napraviti ' + need.length + ' AI predlog(a) za tekstualna pitanja (troši ' + need.length + ' od preostalih ' + AI.left + ' današnjih). ' : 'Svi AI predlozi su ažurni, novi se ne prave. ')
-      + 'Zatim se pravi PNG sažetak za izbor „' + statusLabel(f) + '” i zamenjuje prethodni. Nastaviti?';
+      + 'Zatim ćete pregledati AI sažetke, pa se pravi PNG sažetak za izbor „' + statusLabel(f) + '” koji zamenjuje prethodni. Nastaviti?';
     if (!confirm(msg)) return;
     PNG_BUSY = true; var btn = this; btn.disabled = true;
     var i = 0;
     need.reduce(function (chain, q) {
-      return chain.then(function () { i++; pngStatus('AI predlog ' + i + ' od ' + need.length + ': ' + q.short + '…'); return runAi(q, f); });
+      return chain.then(function () {
+        i++;
+        var p = AI.proposals[q.id]; // a run that finished in the meantime (e.g. started by hand) is enough
+        if (AI.key === key && p && p.responses === AI.total && !AI.busy[key + '#' + q.id]) return;
+        pngStatus('AI predlog ' + i + ' od ' + need.length + ': ' + q.short + '…'); return runAi(q, f);
+      });
     }, Promise.resolve()).then(function () {
+      // Also wait for any other run still going for this selection (e.g. a "Ponovi" clicked before).
+      return Promise.all(Object.keys(AI.busy).filter(function (k) { return k.indexOf(key + '#') === 0; }).map(function (k) { return AI.busy[k]; }));
+    }).then(function () {
       if (AI.key !== key) throw new Error('Filteri su promenjeni; PNG nije napravljen.');
-      pngStatus('Crtam PNG…');
-      return document.fonts && document.fonts.load ? Promise.all(['400 28px Figtree', '600 28px Figtree', '700 34px Figtree', '700 44px "Bricolage Grotesque"'].map(function (s) { return document.fonts.load(s); })) : null;
-    }).then(function () { return renderPages(summaryData(f)); }).then(function (blobs) {
-      pngStatus('Čuvam PNG (' + blobs.length + ' strane)…');
-      var form = new FormData(); blobs.forEach(function (b, i) { form.append('page', b, 'strana-' + (i + 1) + '.png'); });
-      return api('/admin/api/summary?status=' + encodeURIComponent(f.status) + '&emirat=' + encodeURIComponent(f.emirat), { method: 'POST', body: form });
-    }).then(function () { pngStatus(''); flash('PNG sažetak je napravljen.'); return loadSummary(); })
-      .catch(function (e) { pngStatus(''); flash(e.message); })
+      // Everything the image shows is frozen now, for the captured filters; nothing is read again later.
+      var d = summaryData(f);
+      pngStatus('');
+      showReview(d, f);
+    }).catch(function (e) { pngStatus(''); flash(e.message); })
       .then(function () { PNG_BUSY = false; btn.disabled = false; });
+  });
+
+  // Privacy gate: the AI drafts go into an image meant for sharing, and the model can still slip in a
+  // name or quote someone. An admin reads (and may edit) every draft and confirms before anything is drawn.
+  var REVIEW = null;
+  function showReview(d, f) {
+    var box = document.getElementById('png-review'), list = document.getElementById('png-review-list'), ok = document.getElementById('png-review-ok');
+    clear(list); ok.checked = false; document.getElementById('png-render').disabled = true;
+    REVIEW = { d: d, f: f, fields: [] };
+    d.items.forEach(function (it) {
+      if (it.text === undefined) return;
+      var ta = h('textarea', { className: 'textarea png-review-text', rows: '6', maxlength: '4000', 'aria-label': 'AI sažetak: ' + it.label });
+      ta.value = it.text;
+      REVIEW.fields.push({ item: it, ta: ta });
+      list.appendChild(h('div', { className: 'png-review-item' }, [h('p', { className: 'small', text: it.num + '. ' + it.label }), ta]));
+    });
+    box.hidden = false;
+    box.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
+  function hideReview() { REVIEW = null; document.getElementById('png-review').hidden = true; clear(document.getElementById('png-review-list')); }
+  document.getElementById('png-review-ok').addEventListener('change', function () { document.getElementById('png-render').disabled = !this.checked; });
+  document.getElementById('png-review-cancel').addEventListener('click', function () { hideReview(); flash('PNG sažetak nije napravljen.'); });
+  document.getElementById('png-render').addEventListener('click', function () {
+    if (!REVIEW || !document.getElementById('png-review-ok').checked || PNG_BUSY) return;
+    var d = REVIEW.d, f = REVIEW.f, btn = this;
+    REVIEW.fields.forEach(function (x) { x.item.text = x.ta.value.trim() || '(bez sažetka)'; });
+    PNG_BUSY = true; btn.disabled = true; pngStatus('Crtam PNG…');
+    (document.fonts && document.fonts.load ? Promise.all(['400 28px Figtree', '600 28px Figtree', '700 34px Figtree', '700 44px "Bricolage Grotesque"'].map(function (x) { return document.fonts.load(x); })) : Promise.resolve())
+      .then(function () { return renderPages(d); }).then(function (blobs) {
+        pngStatus('Čuvam PNG (' + blobs.length + ' strane)…');
+        var form = new FormData(); blobs.forEach(function (b, i) { form.append('page', b, 'strana-' + (i + 1) + '.png'); });
+        return api('/admin/api/summary?status=' + encodeURIComponent(f.status) + '&emirat=' + encodeURIComponent(f.emirat), { method: 'POST', body: form });
+      }).then(function () { hideReview(); pngStatus(''); flash('PNG sažetak je napravljen.'); return loadSummary(); })
+      .catch(function (e) { pngStatus(''); flash(e.message); })
+      .then(function () { PNG_BUSY = false; btn.disabled = !document.getElementById('png-review-ok').checked; });
   });
 
   // ---- start
