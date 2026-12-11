@@ -58,6 +58,10 @@ export async function readPages(req: Request): Promise<Uint8Array[] | null> {
   return pages;
 }
 
+function replaced(): Response {
+  return json({ error: 'PNG sažetak je u međuvremenu zamenjen novim; osvežite stranu.' }, 409, 'admin');
+}
+
 export async function handleSummary(req: Request, env: Env, actor: string, path: string): Promise<Response> {
   const url = new URL(req.url);
 
@@ -68,6 +72,10 @@ export async function handleSummary(req: Request, env: Env, actor: string, path:
   if (path === '/admin/api/summary.png' && req.method === 'GET') {
     const m = await latest(env);
     if (!m) return json({ error: 'Još nema PNG sažetka.' }, 404, 'admin');
+    // Pages are asked for by summary id (v): a page of a replaced summary is refused, never swapped for a
+    // page of the newer one, so one set of pages (and its PDF) is always from one generation.
+    const vRaw = url.searchParams.get('v') ?? '';
+    if (!/^[0-9]{1,15}$/.test(vRaw) || Number(vRaw) !== m.id) return replaced();
     const pageRaw = url.searchParams.get('page') ?? '1';
     const page = /^[0-9]{1,2}$/.test(pageRaw) ? Number(pageRaw) : 0;
     if (page < 1 || page > m.pages) return json({ error: 'Nema te strane.' }, 404, 'admin');
@@ -82,6 +90,7 @@ export async function handleSummary(req: Request, env: Env, actor: string, path:
     const body = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
     let o = 0;
     for (const p of parts) { body.set(p, o); o += p.length; }
+    if (!meta) return replaced(); // its pages are gone: replaced between the two reads
     if (!meta || parts.length !== meta.chunks || body.length !== meta.bytes) return json({ error: 'PNG sažetak nije potpun; napravite novi.' }, 500, 'admin');
     const name = `kolektivni-odgovor-uae-${m.at.slice(0, 10)}-${page}.png`;
     const h = new Headers({

@@ -880,7 +880,7 @@
 
   function pngStatus(t) { var el = document.getElementById('png-status'); el.textContent = t || ''; el.hidden = !t; }
   function summaryName(m, ext, page) { return 'kolektivni-odgovor-uae-' + m.at.slice(0, 10) + (page ? '-' + page : '') + '.' + ext; }
-  function loadSummary() {
+  function loadSummary(retry) {
     return api('/admin/api/summary').then(function (d) {
       SUMMARY.meta = d.summary; SUMMARY.blobs = null; SUMMARY.pdf = null;
       var box = document.getElementById('png-current'), make = document.getElementById('png-make');
@@ -895,11 +895,20 @@
       box.hidden = false;
       // Fetched and turned into a PDF now, so "Podeli" opens the share sheet right on the tap.
       var urls = []; for (var i = 1; i <= m.pages; i++) urls.push('/admin/api/summary.png?v=' + m.id + '&page=' + i);
-      return Promise.all(urls.map(function (u) { return fetch(u, { credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw new Error('PNG strana nije učitana.'); return r.blob(); }); }))
+      return Promise.all(urls.map(function (u) {
+        return fetch(u, { credentials: 'same-origin' }).then(function (r) {
+          if (r.status === 409) { var e = new Error('PNG sažetak je u međuvremenu zamenjen.'); e.replaced = true; throw e; }
+          if (!r.ok) throw new Error('PNG strana nije učitana.'); return r.blob();
+        });
+      }))
         .then(function (blobs) {
           if (!SUMMARY.meta || SUMMARY.meta.id !== m.id) return;
           SUMMARY.blobs = blobs;
           return Promise.all(blobs.map(jpegOf)).then(function (imgs) { if (SUMMARY.meta && SUMMARY.meta.id === m.id) SUMMARY.pdf = buildPdf(imgs); });
+        }, function (e) {
+          // Another admin made a new summary while these pages loaded: load the new one as a whole.
+          if (e.replaced && !retry) return loadSummary(true);
+          throw e;
         });
     }).catch(function (e) { flash(e.message); });
   }
@@ -963,6 +972,15 @@
       return Promise.all(Object.keys(AI.busy).filter(function (k) { return k.indexOf(key + '#') === 0; }).map(function (k) { return AI.busy[k]; }));
     }).then(function () {
       if (AI.key !== key) throw new Error('Filteri su promenjeni; PNG nije napravljen.');
+      // Read the counts again and check every draft against them, so the image never mixes a draft
+      // made from more (or fewer) responses with the statistics next to it.
+      var again = loadAi(), s2 = AI.seq;
+      return again.then(function () {
+        if (AI.key !== key || AI.loadedSeq !== s2) throw new Error('Podaci nisu učitani; PNG nije napravljen.');
+        var stale = aiQuestions().filter(function (q) { var p = AI.proposals[q.id]; return AI.answered[q.id] > 0 && (!p || p.responses !== AI.total); });
+        if (stale.length) throw new Error('U međuvremenu su stigli novi odgovori, pa AI predlozi više ne odgovaraju broju odgovora. Kliknite ponovo na PNG sažetak; biće dopunjeni samo predlozi koji fale.');
+      });
+    }).then(function () {
       // Everything the image shows is frozen now, for the captured filters; nothing is read again later.
       var d = summaryData(f);
       pngStatus('');

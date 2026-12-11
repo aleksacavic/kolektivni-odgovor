@@ -110,13 +110,17 @@ keeps it true. Treat any regression as **P0/P1**, never as a nit.
   - Privacy gate: before anything is drawn, an admin reads every AI draft in an editable review and ticks a
     confirmation (no names, contacts or verbatim individual answers). Edits apply to the image only.
   - The AI output is also passed through `maskPersonal` on the server before it is stored.
+  - After the runs it reads the counts again. If any draft was made from a different number of responses
+    than the statistics, it stops and draws nothing (no mixed populations in one image).
   - The image data is frozen for the captured filters before review. The flow waits for every AI run already
     going for that selection, and never starts a second run for a question that has one.
   - `POST /admin/api/summary?status=&emirat=` (admin and CSRF rules) takes `multipart/form-data` with only
     `page` files: 1 to `MAX_PAGES` PNGs (signature checked), at most `MAX_PNG_BYTES` in all. It replaces the
     stored summary in one batch (`summary_png`, `summary_png_pages`, 512 KB `summary_png_chunks`).
-  - `GET /admin/api/summary` (metadata) and `GET /admin/api/summary.png?page=N` (`&download=1` for an
-    attachment) are admin-only and `no-store`. Sharing uses the Web Share API from the page.
+  - `GET /admin/api/summary` (metadata) and `GET /admin/api/summary.png?v=<id>&page=N` (`&download=1` for an
+    attachment) are admin-only and `no-store`. A page of a replaced summary (`v` not the current id) gets
+    409, never a page of the newer one; the page then reloads the whole set. Sharing uses the Web Share API
+    from the page.
 - The privacy notice on `/anketa` tells respondents about this use, with no email and personal details masked.
 
 ### 3. Injection and XSS
