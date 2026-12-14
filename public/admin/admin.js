@@ -663,6 +663,55 @@
     ls.forEach(function (l, i) { if (!self.dry) { self.ctx.fillStyle = color; self.ctx.fillText(l, x, y + size + i * lh); } });
     return y + ls.length * lh + (lh - size) / 2;
   };
+  // AI text with Markdown bold (**…**), which the model sometimes writes although the prompt asks for
+  // plain text. Each word carries its own markers, so the text can be cut between any two lines.
+  function plainAi(text) {
+    return String(text).split('\n').map(function (para) {
+      para = para.replace(/^\s*#{1,6}\s+/, '').replace(/^(\s*)[-*•]\s+/, '$1– ');
+      var bold = false, out = '';
+      para.split('**').forEach(function (seg, i) {
+        if (i) bold = !bold;
+        out += bold ? seg.replace(/\S+/g, function (w) { return '**' + w + '**'; }) : seg;
+      });
+      return out.replace(/\*\*\*\*/g, '');
+    }).join('\n');
+  }
+  function runsOf(word) { return word.split('**').map(function (t, i) { return { t: t, b: i % 2 === 1 }; }).filter(function (r) { return r.t; }); }
+  Painter.prototype.richWidth = function (word, size, weight, bw) {
+    var self = this, wd = 0;
+    runsOf(word).forEach(function (r) { self.font(r.b ? bw : weight, size); wd += self.ctx.measureText(r.t).width; });
+    return wd;
+  };
+  Painter.prototype.richLines = function (text, maxW, size, weight, bw) {
+    var self = this, out = [];
+    String(text).split('\n').forEach(function (para) {
+      var words = para.split(/\s+/).filter(Boolean), line = '';
+      if (!words.length) { out.push(''); return; }
+      words.forEach(function (w) {
+        while (self.richWidth(w, size, weight, bw) > maxW && w.replace(/\*\*/g, '').length > 1) { // a very long word: break it
+          w = w.replace(/\*\*/g, ''); var cut = w.length - 1;
+          while (cut > 1 && self.richWidth(w.slice(0, cut), size, weight, bw) > maxW) cut--;
+          if (line) { out.push(line); line = ''; }
+          out.push(w.slice(0, cut)); w = w.slice(cut);
+        }
+        var t = line ? line + ' ' + w : w;
+        if (line && self.richWidth(t, size, weight, bw) > maxW) { out.push(line); line = w; } else line = t;
+      });
+      out.push(line);
+    });
+    return out;
+  };
+  Painter.prototype.richText = function (text, x, y, maxW, size, weight, bw, color, lh) {
+    var ls = this.richLines(text, maxW, size, weight, bw), self = this;
+    if (!this.dry) ls.forEach(function (l, i) {
+      var cx = x; self.ctx.fillStyle = color;
+      l.split(' ').forEach(function (w, j) {
+        if (j) { self.font(weight, size); cx += self.ctx.measureText(' ').width; }
+        runsOf(w).forEach(function (r) { self.font(r.b ? bw : weight, size); self.ctx.fillText(r.t, cx, y + size + i * lh); cx += self.ctx.measureText(r.t).width; });
+      });
+    });
+    return y + ls.length * lh + (lh - size) / 2;
+  };
   Painter.prototype.rect = function (x, y, w, hh, r, color) {
     if (this.dry || hh <= 0 || w <= 0) return;
     var c = this.ctx; c.fillStyle = color; c.beginPath();
@@ -712,12 +761,14 @@
       var aTop = cy, aW = w - 48;
       var dP = new Painter(P.ctx, true);
       var aTitle = 'SAŽETAK ODGOVORA (AI NACRT)' + (item.cont ? ' · NASTAVAK' : '');
-      var ah = dP.text(item.text, x + 24, dP.text(aTitle, x + 24, aTop + 20, aW, 22, 600, C.ai, 30) + 6, aW, 28, 400, C.ink, 40) - aTop + 20;
+      var ah = dP.richText(item.text, x + 24, dP.text(aTitle, x + 24, aTop + 20, aW, 22, 600, C.ai, 30) + 6, aW, 28, 400, 700, C.ink, 40) - aTop + 20;
       P.rect(x, aTop, w, ah, 16, C.aiSoft);
       var t2 = P.text(aTitle, x + 24, aTop + 20, aW, 22, 600, C.ai, 30);
-      P.text(item.text, x + 24, t2 + 6, aW, 28, 400, C.ink, 40);
+      P.richText(item.text, x + 24, t2 + 6, aW, 28, 400, 700, C.ink, 40);
       cy = aTop + ah + 12;
     }
+    // The first part of a split card says plainly that it goes on, so a page never ends mid-thought.
+    if (item.more) cy = P.text('nastavak na sledećoj strani →', x, cy + 4, w, 24, 600, C.muted, 32) + 4;
     return cy + CARD_P - 12;
   }
 
@@ -728,7 +779,7 @@
       // Only server counts, fetched just before (the same request as the statistics).
       var answered = (AI.answered && AI.answered[q.id]) || 0;
       var it = { num: idx + 1, label: q.label, tag: KIND_LABEL[kind], answered: answered, base: AI.total };
-      if (kind === 'ai') it.text = AI.proposals[q.id] && answered ? AI.proposals[q.id].output : 'Još nema odgovora na ovo pitanje u ovom izboru.';
+      if (kind === 'ai') it.text = AI.proposals[q.id] && answered ? plainAi(AI.proposals[q.id].output) : 'Još nema odgovora na ovo pitanje u ovom izboru.';
       else { it.stat = AI.stats[q.id]; if (!it.stat) return; it.answered = it.stat.answered; it.base = it.stat.total; }
       items.push(it);
     });
@@ -782,22 +833,37 @@
         P.rect(PNG_P, y, inner, h2, 28, C.card); paintCard(P, item, y); return y + h2;
       },
       // The largest first part that fits in avail px, and the rest as a continuation; null if not even
-      // one line (or one option) fits. Text splits between lines, statistics between options.
+      // one line (or one option) fits. Statistics split between options. Text splits where a paragraph
+      // or bullet ends if that keeps most of the space used, else after a sentence, else between lines.
       split: function (probe, avail) {
-        var units, make;
+        var units, make, rank = function () { return 0; };
         if (item.text !== undefined) {
-          probe.font(400, 28); units = probe.lines(item.text, PNG_W - 2 * PNG_P - 2 * CARD_P - 48);
-          make = function (a, b, cont) { return part({ text: units.slice(a, b).join('\n').replace(/^\n+/, ''), cont: cont }); };
+          units = probe.richLines(item.text, PNG_W - 2 * PNG_P - 2 * CARD_P - 48, 28, 400, 700);
+          var paraEnd = [], src = String(item.text).split('\n'), li = 0;
+          src.forEach(function (para) { li += probe.richLines(para, PNG_W - 2 * PNG_P - 2 * CARD_P - 48, 28, 400, 700).length; paraEnd[li] = true; });
+          // rank of a cut before line k: 2 = between paragraphs, 1 = after a sentence, 0 = mid-sentence
+          rank = function (k) { return paraEnd[k] || units[k - 1] === '' || units[k] === '' ? 2 : /[.!?:;)](\*\*)?$/.test(units[k - 1]) ? 1 : 0; };
+          // Lines of one paragraph are joined back with spaces, so a continuation keeps its paragraphs
+          // (and wraps into the same lines again).
+          make = function (a, b, cont, more) {
+            var t = ''; for (var j = a; j < b; j++) t += units[j] + (j === b - 1 ? '' : paraEnd[j + 1] ? '\n' : ' ');
+            return part({ text: t.replace(/^\n+/, '').replace(/\n+$/, ''), cont: cont, more: more });
+          };
         } else if (item.stat && item.stat.answered) {
           units = item.opts || sortedOptions(item.stat);
-          make = function (a, b, cont) { return part({ opts: units.slice(a, b), cont: cont }); };
+          make = function (a, b, cont, more) { return part({ opts: units.slice(a, b), cont: cont, more: more }); };
         } else return null;
-        var best = 0;
+        var fit = [];
         for (var k = 1; k < units.length; k++) {
-          if (paintCard(probe, make(0, k, item.cont), 0) <= avail) best = k; else break;
+          if (paintCard(probe, make(0, k, item.cont, true), 0) <= avail) fit.push(k); else break;
         }
-        if (!best) return null;
-        return [cardBlock(make(0, best, item.cont)), cardBlock(make(best, units.length, true))];
+        if (!fit.length) return null;
+        var best = fit[fit.length - 1], top = fit[fit.length - 1];
+        for (var r = 2; r >= 1; r--) {
+          var c = fit.filter(function (k) { return rank(k) >= r; }).pop();
+          if (c && c >= top * 0.6) { best = c; break; }
+        }
+        return [cardBlock(make(0, best, item.cont, true)), cardBlock(make(best, units.length, true, false))];
       },
     };
   }

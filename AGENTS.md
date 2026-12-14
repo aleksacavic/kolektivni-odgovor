@@ -101,7 +101,9 @@ keeps it true. Treat any regression as **P0/P1**, never as a nit.
   - The admin's browser then runs AI drafts for text questions that have answers and whose draft is missing
     or was made from a different number of responses (same daily cap, with a confirmation that says how many).
   - It then draws PNG pages of exactly 1080x1920 on a canvas with no third-party code. A card taller than the
-    space left is split into continuation cards (text between lines, statistics between options). No page
+    space left is split into continuation cards (statistics between options; text where a paragraph or
+    bullet ends, else after a sentence, else between lines), and the first part says it goes on (`nastavak na
+    sledećoj strani →`). Markdown bold in a draft (`**…**`) is drawn as bold, never as asterisks. No page
     is ever taller, because WhatsApp shrinks taller photos until they are unreadable.
   - It also builds a PDF from the same pages (minimal writer, JPEG images) to share as a document at full
     quality.
